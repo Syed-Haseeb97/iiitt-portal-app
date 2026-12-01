@@ -1,0 +1,108 @@
+import { useState } from 'react'
+import { AppProvider, useApp, type Tab } from './store'
+import { Icon, OverlayContext, cn } from './ui'
+import { Inbox, SignIn, Splash } from './screens/Onboarding'
+import { Home } from './screens/Home'
+import { Timetable } from './screens/Timetable'
+import { Notices } from './screens/Notices'
+import { Profile } from './screens/Profile'
+import { LecturerHome } from './screens/Lecturer'
+import { RollCall } from './screens/RollCall'
+import { AdminHome, AdminPage } from './screens/Admin'
+
+const TABS: Record<string, { id: Tab; label: string; icon: string }[]> = {
+  student: [{ id: 'home', label: 'Home', icon: 'home' }, { id: 'timetable', label: 'Timetable', icon: 'calendar' }, { id: 'notices', label: 'Notices', icon: 'bell' }, { id: 'profile', label: 'Profile', icon: 'user' }],
+  lecturer: [{ id: 'home', label: 'Sessions', icon: 'clipboard' }, { id: 'notices', label: 'Notices', icon: 'bell' }, { id: 'profile', label: 'Profile', icon: 'user' }],
+  admin: [{ id: 'home', label: 'Admin', icon: 'layers' }, { id: 'notices', label: 'Notices', icon: 'bell' }, { id: 'profile', label: 'Profile', icon: 'user' }],
+}
+
+function Shell() {
+  const { role, tab, setTab, stack, tick } = useApp()
+  const tabs = TABS[role === 'cr' ? 'student' : role]
+  const route = stack[stack.length - 1]
+
+  let body
+  if (route?.name === 'rollcall') body = <RollCall key={route.sessionId} sessionId={route.sessionId} />
+  else if (route?.name === 'admin') body = <AdminPage key={route.page} page={route.page} />
+  else if (tab === 'home') body = role === 'lecturer' ? <LecturerHome /> : role === 'admin' ? <AdminHome /> : <Home />
+  else if (tab === 'timetable') body = <Timetable />
+  else if (tab === 'notices') body = <Notices />
+  else body = <Profile />
+
+  return (
+    <div className="h-full flex flex-col">
+      <main className="flex-1 min-h-0" key={role + tab + (route ? JSON.stringify(route) : '')}>{body}</main>
+      {!route && (
+        <nav aria-label="Main navigation" className="flex shrink-0 border-t border-hair bg-paper pb-[max(env(safe-area-inset-bottom),8px)]">
+          {tabs.map((t) => {
+            const on = tab === t.id
+            return (
+              <button key={t.id} onClick={() => { tick(660); setTab(t.id) }} aria-current={on ? 'page' : undefined} className={cn('relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 transition-colors', on ? 'text-accent' : 'text-graphite hover:text-ink')}>
+                {on && <span className="absolute top-0 h-0.5 w-8 bg-accent" />}
+                <Icon name={t.icon} size={19} />
+                <span className="text-[10.5px] font-medium">{t.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+      )}
+    </div>
+  )
+}
+
+function Toasts() {
+  const { toasts } = useApp()
+  return (
+    <div className="absolute inset-x-0 top-0 z-[60] px-4 pt-[max(env(safe-area-inset-top),52px)] flex flex-col gap-2 pointer-events-none">
+      {toasts.map((t) => (
+        <div key={t.id} className="anim-toast bg-ink text-ink-inv rounded-2xl px-4 min-h-12 py-3 flex items-center gap-3 shadow-lg">
+          <span className={cn('w-6 h-6 rounded-full flex items-center justify-center shrink-0', t.tone === 'warn' ? 'bg-warn-bg text-warn' : t.tone === 'info' ? 'bg-card text-ink' : 'bg-safe-bg text-safe')}>
+            <Icon name={t.tone === 'warn' ? 'alert' : t.tone === 'info' ? 'info' : 'check'} size={14} sw={2.2} />
+          </span>
+          <span className="text-[13.5px] leading-snug">{t.msg}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function StatusBar() {
+  return (
+    <div className="hidden sm:flex h-[46px] shrink-0 items-end justify-between px-8 pb-1.5 font-mono text-[12px] font-medium">
+      <span>9:41</span>
+      <span className="flex items-center gap-1.5">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx=".7" /><rect x="4.7" y="4.7" width="3" height="6.3" rx=".7" /><rect x="9.4" y="2.3" width="3" height="8.7" rx=".7" /><rect x="14" y="0" width="3" height="11" rx=".7" /></svg>
+        <svg width="26" height="12" viewBox="0 0 26 12" fill="none"><rect x=".5" y=".5" width="21" height="11" rx="3.2" stroke="currentColor" opacity=".45" /><rect x="2" y="2" width="16" height="8" rx="2" fill="currentColor" /><rect x="23" y="4" width="2" height="4" rx="1" fill="currentColor" opacity=".45" /></svg>
+      </span>
+    </div>
+  )
+}
+
+function Frame() {
+  const { phase } = useApp()
+  const [overlay, setOverlay] = useState<HTMLElement | null>(null)
+  return (
+    <div className="h-dvh sm:min-h-dvh sm:h-auto bg-outer text-ink font-sans flex flex-col items-center justify-start sm:justify-center sm:py-5">
+      <div className="relative w-full sm:w-[390px] flex-1 sm:flex-none min-h-0 sm:h-[844px] bg-paper overflow-hidden flex flex-col sm:rounded-[48px] sm:border sm:border-hair sm:ring-8 sm:ring-white/[0.06]">
+        <StatusBar />
+        <div className="flex-1 min-h-0">
+          {phase === 'splash' && <Splash />}
+          {phase === 'signin' && <SignIn />}
+          {phase === 'inbox' && <Inbox />}
+          {phase === 'app' && <OverlayContext.Provider value={overlay}><Shell /></OverlayContext.Provider>}
+        </div>
+        <div className="hidden sm:block absolute bottom-1.5 left-1/2 -translate-x-1/2 w-[134px] h-[5px] rounded-full bg-ink/40 z-[70] pointer-events-none" />
+        <div ref={setOverlay} className="absolute inset-0 z-50 pointer-events-none" />
+        <Toasts />
+      </div>
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <Frame />
+    </AppProvider>
+  )
+}

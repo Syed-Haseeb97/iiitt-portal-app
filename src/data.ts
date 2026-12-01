@@ -1,0 +1,214 @@
+export type Role = 'student' | 'cr' | 'lecturer' | 'admin'
+export type Tone = 'safe' | 'warn' | 'risk'
+
+export const NOW_LABEL = 'Thu 12 Mar 2026, 10:20'
+
+export const ME = {
+  student: {
+    name: 'Ananya Krishnan',
+    first: 'Ananya',
+    roll: '241101',
+    email: '241101@iiitt.ac.in',
+    branch: 'CSE',
+    sem: 'IV',
+    section: 'Section A',
+  },
+  lecturer: {
+    name: 'Dr. R. Venkatesan',
+    first: 'Dr. Venkatesan',
+    roll: 'FAC-0417',
+    email: 'venkatesan@iiitt.ac.in',
+    branch: 'CSE',
+    sem: '',
+    section: 'Associate Professor',
+  },
+  admin: {
+    name: 'Meera Iyer',
+    first: 'Meera',
+    roll: 'ADM-0102',
+    email: 'meera.iyer@iiitt.ac.in',
+    branch: 'Academic Office',
+    sem: '',
+    section: 'Registrar Office',
+  },
+}
+
+export const statusOf = (pct: number): Tone => (pct >= 80 ? 'safe' : pct >= 75 ? 'warn' : 'risk')
+export const statusLabel: Record<Tone, string> = { safe: 'Safe', warn: 'Borderline', risk: 'Shortage' }
+/** Classes that can still be missed while staying >= 75% */
+export const canMiss = (a: number, t: number) => Math.max(0, Math.floor((4 * a - 3 * t) / 3))
+/** Consecutive classes to attend to reach 75% */
+export const mustAttend = (a: number, t: number) => Math.max(0, 3 * t - 4 * a)
+export const pctOf = (a: number, t: number) => (t === 0 ? 0 : (a / t) * 100)
+
+export type Subject = {
+  code: string
+  name: string
+  faculty: string
+  attended: number
+  total: number
+  credits: number
+}
+
+export const SUBJECTS: Subject[] = [
+  { code: 'CS204', name: 'Operating Systems', faculty: 'Dr. R. Venkatesan', attended: 31, total: 38, credits: 4 },
+  { code: 'CS206', name: 'Database Management Systems', faculty: 'Dr. S. Lakshmi', attended: 27, total: 36, credits: 4 },
+  { code: 'CS208', name: 'Design & Analysis of Algorithms', faculty: 'Dr. M. Karthikeyan', attended: 24, total: 34, credits: 4 },
+  { code: 'CS210', name: 'Computer Networks', faculty: 'Dr. K. Subramanian', attended: 22, total: 29, credits: 3 },
+  { code: 'MA202', name: 'Probability & Statistics', faculty: 'Dr. P. Anitha', attended: 28, total: 34, credits: 3 },
+  { code: 'HS201', name: 'Professional Communication', faculty: 'Prof. N. Rajeshwari', attended: 15, total: 16, credits: 2 },
+]
+export const subjectByCode = (c: string) => SUBJECTS.find((s) => s.code === c)
+
+export type LedgerRow = { date: string; time: string; topic: string; status: 'Present' | 'Absent' | 'Cancelled' }
+
+const TOPICS: Record<string, string[]> = {
+  CS204: ['Deadlock detection', 'Banker’s algorithm', 'Memory: paging basics', 'Page replacement (LRU)', 'Segmentation', 'Virtual memory', 'File systems: inodes', 'Disk scheduling'],
+  CS206: ['Normalisation: 3NF', 'BCNF decomposition', 'Transactions & ACID', 'Concurrency control', 'Two-phase locking', 'Query optimisation', 'Indexing: B+ trees', 'Hashing indexes'],
+  CS208: ['Divide & conquer', 'Master theorem', 'Greedy: Huffman', 'DP: knapsack', 'DP: LCS', 'Graph traversals', 'Shortest paths', 'MST: Kruskal & Prim'],
+  CS210: ['IPv4 addressing', 'Subnetting', 'Routing: RIP & OSPF', 'TCP handshake', 'Congestion control', 'UDP & sockets', 'DNS resolution', 'HTTP/2 overview'],
+  MA202: ['Random variables', 'Expectation', 'Binomial distribution', 'Poisson process', 'Normal distribution', 'Central limit theorem', 'Sampling', 'Hypothesis tests'],
+  HS201: ['Technical reports', 'Résumé writing', 'Group discussion', 'Presentation skills', 'Email etiquette', 'Active listening', 'Mock interviews', 'Peer review'],
+}
+const DATES = ['11 Mar', '10 Mar', '09 Mar', '07 Mar', '06 Mar', '05 Mar', '04 Mar', '03 Mar']
+const TIMES = ['09:00', '10:00', '11:10', '12:10', '14:00']
+
+export function ledgerFor(code: string): LedgerRow[] {
+  const s = subjectByCode(code)!
+  const absents = Math.round((1 - s.attended / s.total) * 8)
+  const absentAt = [1, 4, 6, 2].slice(0, absents)
+  const seed = code.charCodeAt(code.length - 1)
+  return DATES.map((date, i) => ({
+    date,
+    time: TIMES[(i + seed) % TIMES.length],
+    topic: TOPICS[code][i],
+    status: i === 5 && code === 'CS210' ? 'Cancelled' : absentAt.includes(i) ? 'Absent' : 'Present',
+  }))
+}
+
+export type Slot = { start: string; end: string; code: string; kind: 'Lecture' | 'Lab' | 'Tutorial'; room: string }
+export const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const
+export const TODAY = 'THU'
+export const CURRENT_START = '10:00'
+const L = (start: string, end: string, code: string, room: string): Slot => ({ start, end, code, kind: 'Lecture', room })
+export const TIMETABLE: Record<string, Slot[]> = {
+  MON: [L('09:00', '09:55', 'CS204', 'LH-204'), L('10:00', '10:55', 'MA202', 'LH-101'), L('11:10', '12:05', 'CS206', 'LH-204'), L('12:10', '13:05', 'CS210', 'LH-102'), { start: '14:00', end: '16:50', code: 'CS206', kind: 'Lab', room: 'DB Lab 2' }],
+  TUE: [L('09:00', '09:55', 'CS208', 'LH-103'), L('10:00', '10:55', 'CS204', 'LH-204'), L('11:10', '12:05', 'HS201', 'LH-101'), L('12:10', '13:05', 'MA202', 'LH-101'), { start: '14:00', end: '16:50', code: 'CS210', kind: 'Lab', room: 'Network Lab' }],
+  WED: [L('09:00', '09:55', 'CS206', 'LH-204'), L('10:00', '10:55', 'CS208', 'LH-103'), L('11:10', '12:05', 'CS204', 'LH-204'), L('12:10', '13:05', 'CS210', 'LH-102'), { start: '14:00', end: '14:55', code: 'CS208', kind: 'Tutorial', room: 'TR-12' }],
+  THU: [L('09:00', '09:55', 'CS204', 'LH-204'), L('10:00', '10:55', 'CS208', 'LH-103'), L('11:10', '12:05', 'HS201', 'LH-101'), L('12:10', '13:05', 'CS210', 'LH-102'), L('14:00', '14:55', 'CS206', 'LH-204')],
+  FRI: [L('09:00', '09:55', 'MA202', 'LH-101'), L('10:00', '10:55', 'CS210', 'LH-102'), L('11:10', '12:05', 'CS208', 'LH-103'), L('12:10', '13:05', 'CS206', 'LH-204'), L('14:00', '14:55', 'HS201', 'LH-101')],
+  SAT: [],
+}
+
+export type Category = 'Academic' | 'Exam' | 'CR Updates'
+export type Notice = {
+  id: string
+  title: string
+  body: string
+  category: Category
+  author: string
+  authorRole: 'Admin' | 'Lecturer' | 'CR'
+  owner: Role | null
+  time: string
+  target: string
+}
+export const CATEGORIES: Category[] = ['Academic', 'Exam', 'CR Updates']
+export const TARGETS = ['CSE, SEM IV', 'All CSE', 'ECE, SEM IV', 'All Branches']
+
+export const NOTICES: Notice[] = [
+  { id: 'n1', title: 'End-semester exam timetable released', body: 'The end-semester examination schedule for the even semester 2025–26 is now live on the academic office board. Exams commence on 28 April. Students with attendance shortage will not be issued hall tickets without condonation approval.', category: 'Exam', author: 'Examination Cell', authorRole: 'Admin', owner: 'admin', time: '2h ago', target: 'All Branches' },
+  { id: 'n2', title: 'CS204 quiz moved to Friday', body: 'The surprise quiz on deadlocks and memory management is rescheduled to Friday, 13 March, during the first ten minutes of the 09:00 slot. Syllabus: units 3 and 4.', category: 'Academic', author: 'Dr. R. Venkatesan', authorRole: 'Lecturer', owner: 'lecturer', time: '5h ago', target: 'CSE, SEM IV' },
+  { id: 'n3', title: 'DBMS lab record submission', body: 'Submit the complete lab record with the signed index page to the DB Lab 2 coordinator by Monday 16 March. Late submissions lose 2 internal marks per day.', category: 'Academic', author: 'Dr. S. Lakshmi', authorRole: 'Lecturer', owner: 'lecturer', time: 'Yesterday', target: 'CSE, SEM IV' },
+  { id: 'n4', title: 'Class photo & farewell fund', body: 'We are collecting ₹150 per head for the batch photo and the seniors’ farewell. Please pay to the class treasury (Rithika) before Saturday. UPI QR will be shared in the group.', category: 'CR Updates', author: 'Pranav Iyer (CR)', authorRole: 'CR', owner: 'cr', time: 'Yesterday', target: 'CSE, SEM IV' },
+  { id: 'n5', title: 'Mid-term answer scripts review', body: 'Answer script viewing for the second mid-term will be held in LH-204 on Thursday between 15:00 and 16:30. Bring your institute ID card.', category: 'Exam', author: 'Dr. M. Karthikeyan', authorRole: 'Lecturer', owner: 'lecturer', time: '2 days ago', target: 'CSE, SEM IV' },
+  { id: 'n6', title: 'Attendance condonation window open', body: 'Students with an aggregate below 75% may apply for condonation through the academic office between 16 and 20 March. Medical certificates must accompany every application.', category: 'Academic', author: 'Academic Office', authorRole: 'Admin', owner: 'admin', time: '3 days ago', target: 'All Branches' },
+  { id: 'n7', title: 'Substitute class for Networks', body: 'The cancelled Computer Networks class of 5 March will be compensated on Saturday 14 March at 10:00 in LH-102. Attendance will be counted.', category: 'CR Updates', author: 'Pranav Iyer (CR)', authorRole: 'CR', owner: 'cr', time: '4 days ago', target: 'CSE, SEM IV' },
+]
+
+export type Student = { roll: string; name: string; branch: string; sem: string }
+const NAMES = ['Ananya Krishnan', 'Aditya Raman', 'Akshay Pillai', 'Bhavana Reddy', 'Deepak Sundaram', 'Divya Lakshmanan', 'Farhan Sheikh', 'Gokul Raj', 'Harini Subramanian', 'Ishaan Gupta', 'Janani Murugan', 'Karthik Narayanan', 'Keerthana Balu', 'Lokesh Varma', 'Madhumita Das', 'Naveen Kumar', 'Nithya Shree', 'Omkar Patil', 'Pooja Venkat', 'Pranav Iyer', 'Rahul Menon', 'Rithika Anand', 'Sanjay Prakash', 'Shruthi Mohan', 'Tarun Chandran', 'Uma Maheswari', 'Vignesh Babu', 'Vishal Thomas', 'Yamini Selvam', 'Zaid Ahmed']
+export const STUDENTS: Student[] = NAMES.map((name, i) => ({ roll: String(241101 + i), name, branch: 'CSE', sem: 'IV' }))
+
+export type Staff = { id: string; name: string; role: 'Lecturer' | 'Admin'; dept: string; active: boolean }
+export const STAFF: Staff[] = [
+  { id: 'FAC-0417', name: 'Dr. R. Venkatesan', role: 'Lecturer', dept: 'CSE', active: true },
+  { id: 'FAC-0392', name: 'Dr. S. Lakshmi', role: 'Lecturer', dept: 'CSE', active: true },
+  { id: 'FAC-0455', name: 'Dr. M. Karthikeyan', role: 'Lecturer', dept: 'CSE', active: true },
+  { id: 'FAC-0301', name: 'Dr. P. Anitha', role: 'Lecturer', dept: 'Mathematics', active: true },
+  { id: 'FAC-0288', name: 'Dr. K. Subramanian', role: 'Lecturer', dept: 'CSE', active: false },
+  { id: 'FAC-0340', name: 'Prof. N. Rajeshwari', role: 'Lecturer', dept: 'Humanities', active: true },
+  { id: 'ADM-0102', name: 'Meera Iyer', role: 'Admin', dept: 'Academic Office', active: true },
+  { id: 'ADM-0117', name: 'Suresh Babu', role: 'Admin', dept: 'Examination Cell', active: true },
+]
+
+export type Correction = { id: string; roll: string; name: string; code: string; date: string; from: 'Present' | 'Absent'; to: 'Present' | 'Absent'; reason: string; by: string; state: 'pending' | 'approved' | 'adjusted' | 'rejected' }
+export const CORRECTIONS: Correction[] = [
+  { id: 'c1', roll: '241107', name: 'Farhan Sheikh', code: 'CS206', date: '09 Mar', from: 'Absent', to: 'Present', reason: 'Marked absent while presenting at the inter-college hackathon briefing; faculty confirmed attendance.', by: 'Dr. S. Lakshmi', state: 'pending' },
+  { id: 'c2', roll: '241115', name: 'Naveen Kumar', code: 'CS208', date: '06 Mar', from: 'Absent', to: 'Present', reason: 'Roll call was submitted before late arrival. Student was seated by 10:05.', by: 'Dr. M. Karthikeyan', state: 'pending' },
+  { id: 'c3', roll: '241122', name: 'Rithika Anand', code: 'CS204', date: '05 Mar', from: 'Present', to: 'Absent', reason: 'Proxy attendance reported by CR; verified against lab CCTV.', by: 'Dr. R. Venkatesan', state: 'pending' },
+  { id: 'c4', roll: '241129', name: 'Yamini Selvam', code: 'MA202', date: '04 Mar', from: 'Absent', to: 'Present', reason: 'Medical leave approved retrospectively by the Dean (Academics).', by: 'Dr. P. Anitha', state: 'pending' },
+]
+
+export type AuditRow = { id: string; actor: string; type: string; target: string; time: string }
+export const AUDIT: AuditRow[] = [
+  { id: 'a1', actor: 'ADM-0102', type: 'IMPORT', target: 'Student roster, 2024 batch (48 rows)', time: '12 Mar, 09:42' },
+  { id: 'a2', actor: 'FAC-0417', type: 'ATTENDANCE', target: 'CS204, 11 Mar, 28/30 present', time: '11 Mar, 12:08' },
+  { id: 'a3', actor: 'FAC-0455', type: 'SESSION', target: 'CS208, 10 Mar session cancelled', time: '10 Mar, 08:31' },
+  { id: 'a4', actor: 'ADM-0117', type: 'ROLE', target: 'FAC-0288 set inactive', time: '10 Mar, 08:05' },
+  { id: 'a5', actor: '241120', type: 'NOTICE', target: 'CR notice, Class photo & farewell fund', time: '09 Mar, 18:20' },
+  { id: 'a6', actor: 'ADM-0102', type: 'CORRECTION', target: '241118, CS210, 02 Mar, Absent → Present', time: '09 Mar, 11:15' },
+  { id: 'a7', actor: 'FAC-0392', type: 'ATTENDANCE', target: 'CS206, 09 Mar, 26/30 present', time: '09 Mar, 10:02' },
+  { id: 'a8', actor: 'ADM-0117', type: 'ACADEMIC', target: 'Course CS210 mapped to CSE, SEM IV', time: '07 Mar, 15:47' },
+  { id: 'a9', actor: 'ADM-0102', type: 'SIGN-IN', target: 'Institutional email link verified', time: '07 Mar, 09:01' },
+]
+
+export type CourseMap = { code: string; name: string; branch: string; sem: string; faculty: string; credits: number }
+export const COURSE_MAP: CourseMap[] = [
+  { code: 'CS204', name: 'Operating Systems', branch: 'CSE', sem: 'IV', faculty: 'Dr. R. Venkatesan', credits: 4 },
+  { code: 'CS206', name: 'Database Management Systems', branch: 'CSE', sem: 'IV', faculty: 'Dr. S. Lakshmi', credits: 4 },
+  { code: 'CS208', name: 'Design & Analysis of Algorithms', branch: 'CSE', sem: 'IV', faculty: 'Dr. M. Karthikeyan', credits: 4 },
+  { code: 'CS308', name: 'Compiler Design', branch: 'CSE', sem: 'VI', faculty: 'Dr. R. Venkatesan', credits: 4 },
+  { code: 'EC204', name: 'Signals & Systems', branch: 'ECE', sem: 'IV', faculty: 'Dr. T. Gopalan', credits: 4 },
+  { code: 'MA202', name: 'Probability & Statistics', branch: 'All', sem: 'IV', faculty: 'Dr. P. Anitha', credits: 3 },
+]
+export const BRANCHES = [
+  { code: 'CSE', name: 'Computer Science & Engineering', students: 412, courses: 38 },
+  { code: 'ECE', name: 'Electronics & Communication', students: 396, courses: 34 },
+  { code: 'EEE', name: 'Electrical & Electronics', students: 224, courses: 31 },
+  { code: 'ICE', name: 'Instrumentation & Control', students: 216, courses: 29 },
+]
+export const SEMESTERS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'].map((s, i) => ({
+  sem: s,
+  term: i % 2 === 0 ? 'Odd, Aug–Dec' : 'Even, Jan–May',
+  active: i % 2 === 1,
+  students: [0, 408, 0, 412, 0, 386, 0, 371][i] || 0,
+}))
+
+export type Session = {
+  id: string
+  code: string
+  name: string
+  batch: string
+  date: string
+  time: string
+  room: string
+  topic: string
+  status: 'scheduled' | 'completed' | 'cancelled'
+  present?: number
+  total?: number
+  reason?: string
+}
+export const LECTURER_COURSES = [
+  { code: 'CS204', name: 'Operating Systems', batch: 'CSE, SEM IV', conducted: 38, avg: 82, students: 30 },
+  { code: 'CS308', name: 'Compiler Design', batch: 'CSE, SEM VI', conducted: 31, avg: 77, students: 30 },
+  { code: 'CS252', name: 'Systems Programming Lab', batch: 'CSE, SEM IV', conducted: 14, avg: 88, students: 30 },
+]
+export const SESSIONS: Session[] = [
+  { id: 's1', code: 'CS204', name: 'Operating Systems', batch: 'CSE, SEM IV', date: 'Thu 12 Mar', time: '11:10 – 12:05', room: 'LH-204', topic: 'Deadlock avoidance', status: 'scheduled' },
+  { id: 's2', code: 'CS308', name: 'Compiler Design', batch: 'CSE, SEM VI', date: 'Fri 13 Mar', time: '09:00 – 09:55', room: 'LH-301', topic: 'DFA minimisation', status: 'scheduled' },
+  { id: 's3', code: 'CS252', name: 'Systems Programming Lab', batch: 'CSE, SEM IV', date: 'Fri 13 Mar', time: '14:00 – 16:50', room: 'SysLab-1', topic: 'Shell scripting', status: 'scheduled' },
+  { id: 's4', code: 'CS204', name: 'Operating Systems', batch: 'CSE, SEM IV', date: 'Wed 11 Mar', time: '11:10 – 12:05', room: 'LH-204', topic: 'Banker’s algorithm', status: 'completed', present: 28, total: 30 },
+  { id: 's5', code: 'CS308', name: 'Compiler Design', batch: 'CSE, SEM VI', date: 'Tue 10 Mar', time: '09:00 – 09:55', room: 'LH-301', topic: 'Lexical analysis', status: 'completed', present: 24, total: 30 },
+  { id: 's6', code: 'CS204', name: 'Operating Systems', batch: 'CSE, SEM IV', date: 'Tue 10 Mar', time: '10:00 – 10:55', room: 'LH-204', topic: 'Memory management', status: 'cancelled', reason: 'Faculty on official duty' },
+]
+export const SLOT_OPTIONS = ['09:00 – 09:55', '10:00 – 10:55', '11:10 – 12:05', '12:10 – 13:05', '14:00 – 14:55', '15:00 – 15:55', '14:00 – 16:50']

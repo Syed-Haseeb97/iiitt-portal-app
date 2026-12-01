@@ -1,0 +1,10 @@
+{
+  "description": "A mobile student portal for IIIT Tiruchirappalli to track attendance, view timetables and notices, and manage academic tasks across student, lecturer, CR, and admin roles.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

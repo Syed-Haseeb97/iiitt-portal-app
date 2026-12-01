@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import { ME, type Role } from '../data'
+import { useApp } from '../store'
+import { Button, Card, Eyebrow, Header, Icon, Modal, Pill, Screen, SectionTitle, Sheet, Toggle, cn } from '../ui'
+
+const ROLES: { id: Role; label: string; icon: string; summary: string }[] = [
+  { id: 'student', label: 'Student', icon: 'cap', summary: 'Track classes and attendance' },
+  { id: 'cr', label: 'Class representative', icon: 'users', summary: 'Post updates for your class' },
+  { id: 'lecturer', label: 'Lecturer', icon: 'clipboard', summary: 'Manage sessions and roll call' },
+  { id: 'admin', label: 'Admin', icon: 'shield', summary: 'Manage academic records' },
+]
+
+export function Profile() {
+  const { role, setRole, sound, setSound, prefs, setPrefs, signOut, toast, tick } = useApp()
+  const [prefOpen, setPrefOpen] = useState(false)
+  const [roleOpen, setRoleOpen] = useState(false)
+  const [out, setOut] = useState(false)
+  const me = role === 'lecturer' ? ME.lecturer : role === 'admin' ? ME.admin : ME.student
+  const initials = me.name.replace(/^(Dr\.|Prof\.)\s*/, '').split(' ').map((w) => w[0]).slice(0, 2).join('')
+  const isStudent = role === 'student' || role === 'cr'
+  const onCount = Object.values(prefs).filter(Boolean).length
+
+  return (
+    <Screen>
+      <Header eyebrow="Account" title="Profile" />
+      <div className="space-y-6 px-5 pb-8">
+        <section className="portal-panel overflow-hidden rounded-[var(--radius-card)] border border-hair">
+          <div className="flex flex-col items-center px-4 py-5 text-center">
+            <div className="mb-3 grid size-14 place-items-center rounded-2xl border border-accent/35 bg-accent-bg font-mono text-[19px] font-medium text-accent">{initials}</div>
+            <h2 className="font-serif text-[24px] leading-tight">{me.name}</h2>
+            <p className="mt-1 break-all text-[13px] text-graphite">{me.email}</p>
+          </div>
+          <dl className="grid grid-cols-2 divide-x divide-hair border-t border-hair bg-paper/50">
+            <div className="px-4 py-3"><dt><Eyebrow>{isStudent ? 'Roll number' : 'Staff ID'}</Eyebrow></dt><dd className="mt-1 font-mono text-[12px]">{me.roll}</dd></div>
+            <div className="px-4 py-3"><dt><Eyebrow>{isStudent ? 'Programme' : 'Department'}</Eyebrow></dt><dd className="mt-1 text-[12px] font-medium">{me.branch}{isStudent ? `, Sem ${me.sem}` : ''}</dd></div>
+          </dl>
+        </section>
+
+        <section>
+          <SectionTitle title="Preferences" />
+          <div className="divide-y divide-hair border-y border-hair">
+            <div className="flex min-h-14 items-center gap-3">
+              <Icon name="volume" size={19} className="text-accent" />
+              <span className="flex-1 text-[14px] font-medium">UI sound effects</span>
+              <Toggle label="UI sound effects" on={sound} onChange={(v) => { setSound(v); toast(v ? 'Sound effects on' : 'Sound effects off', 'info') }} />
+            </div>
+            <button type="button" onClick={() => setPrefOpen(true)} className="flex min-h-14 w-full items-center gap-3 text-left hover:bg-card">
+              <Icon name="bell" size={19} className="text-accent" />
+              <span className="flex-1 text-[14px] font-medium">Notifications</span>
+              <span className="text-[11px] text-graphite">{onCount} on</span><Icon name="right" size={15} className="text-graphite" />
+            </button>
+          </div>
+        </section>
+
+        <section>
+          <SectionTitle title="Prototype" />
+          <button type="button" onClick={() => setRoleOpen(true)} className="flex min-h-14 w-full items-center gap-3 rounded-[var(--radius-card)] border border-hair bg-card px-3 text-left hover:border-accent">
+            <Icon name="layers" size={19} className="text-accent" />
+            <span className="flex-1 text-[14px] font-medium">Preview role</span>
+            <Pill>{ROLES.find((item) => item.id === role)?.label}</Pill><Icon name="right" size={15} className="text-graphite" />
+          </button>
+        </section>
+        <Button variant="quiet" className="w-full !text-risk" onClick={() => setOut(true)}><Icon name="logout" size={17} />Sign out</Button>
+      </div>
+
+      {roleOpen && (
+        <Sheet onClose={() => setRoleOpen(false)} eyebrow="Prototype" title="Switch workspace">
+          <div className="divide-y divide-hair border-y border-hair">
+            {ROLES.map((item) => (
+              <button key={item.id} type="button" aria-pressed={role === item.id} onClick={() => {
+                if (role !== item.id) { tick(700); setRole(item.id); toast(`Previewing as ${item.label}`, 'info') }
+                setRoleOpen(false)
+              }} className="flex min-h-16 w-full items-center gap-3 py-2 text-left hover:bg-card">
+                <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', role === item.id ? 'bg-accent text-accent-ink' : 'bg-sunk text-accent')}><Icon name={item.icon} size={18} /></span>
+                <span className="flex-1"><span className="block text-sm font-semibold">{item.label}</span><span className="block text-[12px] text-graphite">{item.summary}</span></span>
+                <Icon name={role === item.id ? 'check' : 'right'} size={17} className={role === item.id ? 'text-accent' : 'text-graphite'} />
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {prefOpen && (
+        <Sheet onClose={() => setPrefOpen(false)} eyebrow="Settings" title={<>Notification <span className="italic">preferences</span></>} footer={(close) => <Button size="lg" className="w-full" onClick={() => { toast('Preferences saved'); close() }}>Done</Button>}>
+          <Card className="divide-y divide-hair">
+            {([
+              ['notices', 'New notices', 'Academic and exam announcements'],
+              ['exams', 'Exam reminders', '48 hours before each paper'],
+              ['attendance', 'Attendance alerts', 'When a subject drops below 80%'],
+              ['cr', 'CR updates', 'Messages from your class representative'],
+              ['email', 'Email digest', 'Weekly summary to your institutional inbox'],
+            ] as const).map(([k, t, s]) => (
+              <div key={k} className="px-4 min-h-[64px] flex items-center gap-3">
+                <div className="flex-1"><div className="text-[15px]">{t}</div><div className="text-[12.5px] text-graphite">{s}</div></div>
+                <Toggle label={t} on={prefs[k]} onChange={(v) => setPrefs((p) => ({ ...p, [k]: v }))} />
+              </div>
+            ))}
+          </Card>
+        </Sheet>
+      )}
+      {out && (
+        <Modal title={<>Sign <span className="italic">out?</span></>} body="You will need a new email sign-in link to return. Your attendance records are kept safely by the institute." onClose={() => setOut(false)}>
+          {(close) => (<>
+            <Button onClick={() => { close(); setTimeout(signOut, 200) }}>Sign out</Button>
+            <Button variant="ghost" onClick={close}>Stay signed in</Button>
+          </>)}
+        </Modal>
+      )}
+    </Screen>
+  )
+}
