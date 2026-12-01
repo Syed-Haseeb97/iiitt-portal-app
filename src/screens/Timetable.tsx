@@ -1,21 +1,25 @@
 import { useState } from 'react'
-import { CURRENT_START, DAYS, TIMETABLE, TODAY, subjectByCode } from '../data'
+import { COURSE_NAMES, CURRENT_START, DAYS, TODAY, subjectByCode, timetableForUser } from '../data'
+import { useApp } from '../store'
 import { EmptyState, Header, Icon, Screen, Sheet, cn } from '../ui'
 
-const SLOT_STARTS = ['09:00', '10:00', '11:10', '12:10', '14:00']
+const SLOT_STARTS = ['09:00', '09:20', '10:00', '10:10', '11:10', '11:20', '12:10', '14:00', '14:50']
 const WEEKDAYS = DAYS.filter((d) => d !== 'SAT')
 const cap = (d: string) => d.charAt(0) + d.slice(1).toLowerCase()
 
 export function Timetable() {
+  const { user, activeMe } = useApp()
   const [day, setDay] = useState<(typeof DAYS)[number]>(TODAY)
   const [full, setFull] = useState(false)
-  const slots = TIMETABLE[day]
+  const tt = timetableForUser(user?.branchCode, activeMe.sem)
+  const slots = tt[day]
+  const eyebrow = `${activeMe.branch}, Semester ${activeMe.sem}, ${activeMe.section}`
 
   return (
     <Screen>
       <Header
         title="Timetable"
-        eyebrow="CSE, Semester IV, Section A"
+        eyebrow={eyebrow}
         right={
           <button onClick={() => setFull(true)} className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-ink">
             <Icon name="calendar" size={16} />Full week
@@ -38,7 +42,7 @@ export function Timetable() {
         ) : (
           <ul className="space-y-2">
             {slots.map((s) => {
-              const sub = subjectByCode(s.code)!
+              const sub = subjectByCode(s.code) ?? COURSE_NAMES[s.code]
               const now = day === TODAY && s.start === CURRENT_START
               const past = day === TODAY && s.start < CURRENT_START
               return (
@@ -49,11 +53,11 @@ export function Timetable() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-[14px] font-semibold">{sub.name}</span>
+                      <span className="truncate text-[14px] font-semibold">{sub?.name ?? s.code}</span>
                       {now && <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink">NOW</span>}
                     </div>
                     <div className="mt-1 text-[12px] text-graphite">{s.code}, {s.room}{s.kind !== 'Lecture' ? `, ${s.kind}` : ''}</div>
-                    <div className="mt-0.5 truncate text-[12px] text-graphite">{sub.faculty}</div>
+                    <div className="mt-0.5 truncate text-[12px] text-graphite">{sub?.faculty ?? 'Faculty'}</div>
                   </div>
                 </li>
               )
@@ -62,14 +66,15 @@ export function Timetable() {
         )}
       </div>
 
-      {full && <WeekSheet onClose={() => setFull(false)} />}
+      {full && <WeekSheet tt={tt} eyebrow={eyebrow} onClose={() => setFull(false)} />}
     </Screen>
   )
 }
 
-function WeekSheet({ onClose }: { onClose: () => void }) {
+function WeekSheet({ tt, eyebrow, onClose }: { tt: Record<string, import('../data').Slot[]>; eyebrow: string; onClose: () => void }) {
+  const activeStarts = SLOT_STARTS.filter((st) => WEEKDAYS.some((d) => tt[d].some((s) => s.start === st)))
   return (
-    <Sheet onClose={onClose} eyebrow="CSE, Semester IV, Section A" title="Full timetable">
+    <Sheet onClose={onClose} eyebrow={eyebrow} title="Full timetable">
       <div className="space-y-4 pt-1">
         <div className="overflow-x-auto no-scrollbar">
           <table className="w-full min-w-[340px] table-fixed border-separate border-spacing-1 text-left">
@@ -82,11 +87,11 @@ function WeekSheet({ onClose }: { onClose: () => void }) {
               </tr>
             </thead>
             <tbody>
-              {SLOT_STARTS.map((start) => (
+              {activeStarts.map((start) => (
                 <tr key={start}>
                   <th scope="row" className="pr-1 align-top font-mono text-[10px] font-normal text-graphite">{start}</th>
                   {WEEKDAYS.map((d) => {
-                    const slot = TIMETABLE[d].find((s) => s.start === start)
+                    const slot = tt[d].find((s) => s.start === start)
                     const now = d === TODAY && start === CURRENT_START
                     if (!slot) return <td key={d} className="rounded-lg bg-card/40" />
                     return (
@@ -102,14 +107,14 @@ function WeekSheet({ onClose }: { onClose: () => void }) {
             </tbody>
           </table>
         </div>
-        <p className="text-[12px] text-graphite">Lunch 13:05 to 14:00. Labs run 14:00 to 16:50. No classes on Saturday.</p>
+        <p className="text-[12px] text-graphite">Lunch 13:00 to 14:00. Labs run 3 periods. No classes on Saturday.</p>
         <ul className="space-y-1.5 border-t border-hair pt-4">
-          {Array.from(new Set(WEEKDAYS.flatMap((d) => TIMETABLE[d].map((s) => s.code)))).map((code) => {
-            const sub = subjectByCode(code)!
+          {Array.from(new Set(WEEKDAYS.flatMap((d) => tt[d].map((s) => s.code)))).map((code) => {
+            const sub = subjectByCode(code) ?? COURSE_NAMES[code]
             return (
               <li key={code} className="flex items-baseline gap-3 text-[12.5px]">
                 <span className="w-12 shrink-0 font-mono text-[11px] text-graphite">{code}</span>
-                <span className="min-w-0 flex-1 truncate">{sub.name}</span>
+                <span className="min-w-0 flex-1 truncate">{sub?.name ?? code}</span>
               </li>
             )
           })}

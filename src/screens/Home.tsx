@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CURRENT_START, TIMETABLE, TODAY, canMiss, ledgerFor, mustAttend, pctOf, statusLabel, statusOf, type Subject, type Tone } from '../data'
+import { CURRENT_START, COURSE_NAMES, TODAY, canMiss, ledgerFor, mustAttend, pctOf, statusLabel, statusOf, timetableForUser, type Subject, type Tone } from '../data'
 import { useApp } from '../store'
 import { Icon, Pill, Screen, Sheet, Skeleton, cn, toneText, useLoading } from '../ui'
 
@@ -29,7 +29,7 @@ function SectionHead({ title, action }: { title: string; action?: React.ReactNod
 }
 
 export function Home() {
-  const { setTab, subjects, activeMe, ledgerByCourse } = useApp()
+  const { setTab, subjects, activeMe, user, ledgerByCourse } = useApp()
   const loading = useLoading(280, 'home')
   const [open, setOpen] = useState<Subject | null>(null)
 
@@ -38,7 +38,7 @@ export function Home() {
   const pct = pctOf(A, T)
   const tone = statusOf(pct)
   const buf = buffer(A, T)
-  const today = TIMETABLE[TODAY]
+  const today = timetableForUser(user?.branchCode, activeMe.sem)[TODAY]
   const ranked = [...subjects].sort((a, b) => pctOf(a.attended, a.total) - pctOf(b.attended, b.total))
   const initials = activeMe.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const todayLabel = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -108,7 +108,7 @@ export function Home() {
                       <div className="text-[11px] text-graphite">{s.end}</div>
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] font-medium">{sub?.name ?? s.code}</div>
+                      <div className="truncate text-[14px] font-medium">{sub?.name ?? COURSE_NAMES[s.code]?.name ?? s.code}</div>
                       <div className="mt-0.5 text-[12px] text-graphite">{s.room}, {s.code}</div>
                     </div>
                     {now ? <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-ink">NOW</span>

@@ -121,6 +121,73 @@ export const TIMETABLE: Record<string, Slot[]> = {
   SAT: [],
 }
 
+export const COURSE_NAMES: Record<string, { name: string; faculty: string }> = {
+  CS204: { name: 'Operating Systems', faculty: 'Dr. R. Venkatesan' },
+  CS206: { name: 'Database Management Systems', faculty: 'Dr. S. Lakshmi' },
+  CS208: { name: 'Design & Analysis of Algorithms', faculty: 'Dr. M. Karthikeyan' },
+  CS210: { name: 'Computer Networks', faculty: 'Dr. K. Subramanian' },
+  MA202: { name: 'Probability & Statistics', faculty: 'Dr. P. Anitha' },
+  HS201: { name: 'Professional Communication', faculty: 'Prof. N. Rajeshwari' },
+  MA1103: { name: 'Calculus & Matrices', faculty: 'Mr. Karuppasamy S' },
+  MA1101: { name: 'Mathematics-I', faculty: 'Dr. Poornima P' },
+  PH1101: { name: 'Physics', faculty: 'Dr. K. Kamakshi' },
+  PH1102: { name: 'Physics Lab', faculty: 'Dr. K. Kamakshi' },
+  CS1101: { name: 'Computer Programming', faculty: 'Dr. Anoop Jacob Thomas' },
+  CS1102: { name: 'Programming Lab', faculty: 'Dr. K. Jayasri' },
+  ME1101: { name: 'Engineering Graphics', faculty: 'Dr. Velmurugan C' },
+  ME2101: { name: 'Basics of Mech. Eng.', faculty: 'Dr. Velmurugan C' },
+  ME1102: { name: 'Engineering Practice', faculty: 'Dr. Velmurugan C' },
+  EC1101: { name: 'Digital & ECE Intro', faculty: 'Dr. M. Harish Adhithya' },
+  EC1102: { name: 'Electronics Lab', faculty: 'Dr. M. Harish Adhithya' },
+  EC1103: { name: 'Intro to Electronics', faculty: 'Dr. T. Devashena' },
+  HM1101: { name: 'Technical English', faculty: 'Dr. Sindhu V' },
+  HM1102: { name: 'NSS / NCC & Well-Being', faculty: 'Dr. B. Ravi' },
+}
+
+const LAB = (start: string, end: string, code: string, room: string): Slot => ({ start, end, code, kind: 'Lab', room })
+
+export const FIRST_YEAR_TIMETABLES: Record<'11' | '12' | '13' | '14', Record<string, Slot[]>> = {
+  '11': {
+    MON: [L('09:20', '10:10', 'CS1101', 'LH-101'), LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), LAB('14:00', '16:50', 'ME1101', 'Drawing Hall')],
+    TUE: [LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), L('14:00', '14:50', 'MA1103', 'LH-101'), L('14:50', '16:50', 'EC1103', 'LH-101')],
+    WED: [L('09:20', '10:10', 'EC1103', 'LH-101'), LAB('10:10', '13:00', 'CS1102', 'CS Lab'), L('14:00', '14:50', 'MA1103', 'LH-101'), L('14:50', '15:40', 'PH1101', 'LH-101')],
+    THU: [L('09:20', '10:10', 'MA1103', 'LH-101'), L('10:10', '11:00', 'ME1101', 'LH-101'), L('11:20', '12:10', 'CS1101', 'LH-101'), L('12:10', '13:00', 'EC1103', 'LH-101'), L('14:00', '14:50', 'PH1101', 'LH-101')],
+    FRI: [L('09:20', '10:10', 'CS1101', 'LH-101'), LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), L('14:00', '14:50', 'PH1101', 'LH-101'), { start: '14:50', end: '16:50', code: 'HM1102', kind: 'Tutorial', room: 'Campus' }],
+    SAT: [],
+  },
+  '12': {
+    MON: [L('09:20', '10:10', 'EC1101', 'LH-102'), L('10:10', '11:00', 'CS1101', 'LH-102'), L('11:20', '12:10', 'HM1101', 'LH-102'), LAB('14:00', '16:50', 'EC1102', 'ECE Lab')],
+    TUE: [L('09:20', '10:10', 'MA1101', 'LH-102'), L('10:10', '11:00', 'ME2101', 'LH-102'), LAB('14:00', '16:50', 'ME1102', 'Workshop')],
+    WED: [L('10:10', '11:00', 'EC1101', 'LH-102'), L('11:20', '12:10', 'CS1101', 'LH-102'), L('12:10', '13:00', 'MA1101', 'LH-102'), LAB('14:00', '16:50', 'CS1102', 'CS Lab')],
+    THU: [L('10:10', '11:00', 'HM1101', 'LH-102'), L('12:10', '13:00', 'EC1101', 'LH-102'), { start: '14:00', end: '16:50', code: 'HM1102', kind: 'Tutorial', room: 'Campus' }],
+    FRI: [L('09:20', '10:10', 'MA1101', 'LH-102'), L('10:10', '11:00', 'ME2101', 'LH-102'), L('11:20', '12:10', 'CS1101', 'LH-102')],
+    SAT: [],
+  },
+  '13': {
+    MON: [L('10:10', '11:00', 'ME1101', 'LH-103'), L('11:20', '12:10', 'MA1103', 'LH-103'), L('14:00', '14:50', 'CS1101', 'LH-103'), L('14:50', '15:40', 'PH1101', 'LH-103')],
+    TUE: [L('09:20', '10:10', 'CS1101', 'LH-103'), LAB('10:10', '13:00', 'CS1102', 'CS Lab'), L('14:00', '14:50', 'EC1103', 'LH-103'), L('14:50', '15:40', 'PH1101', 'LH-103')],
+    WED: [L('09:20', '10:10', 'MA1103', 'LH-103'), LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), LAB('14:00', '16:50', 'ME1101', 'Drawing Hall')],
+    THU: [L('09:20', '10:10', 'EC1103', 'LH-103'), LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), L('14:00', '14:50', 'CS1101', 'LH-103'), L('14:50', '16:50', 'EC1103', 'LH-103')],
+    FRI: [L('09:20', '10:10', 'MA1103', 'LH-103'), L('10:10', '12:10', 'HM1102', 'Campus'), L('12:10', '13:00', 'PH1101', 'LH-103'), LAB('14:00', '16:50', 'PH1102', 'Physics Lab')],
+    SAT: [],
+  },
+  '14': {
+    MON: [L('10:10', '11:00', 'HM1101', 'LH-104'), L('11:20', '12:10', 'EC1101', 'LH-104'), L('12:10', '13:00', 'ME2101', 'LH-104'), L('14:00', '14:50', 'MA1101', 'LH-104'), L('14:50', '15:40', 'CS1101', 'LH-104')],
+    TUE: [L('09:20', '10:10', 'CS1101', 'LH-104'), L('10:10', '11:00', 'MA1101', 'LH-104'), L('11:20', '12:10', 'ME2101', 'LH-104'), L('12:10', '13:00', 'EC1101', 'LH-104'), LAB('14:00', '16:50', 'EC1102', 'ECE Lab')],
+    WED: [L('09:20', '10:10', 'MA1101', 'LH-104'), LAB('10:10', '13:00', 'ME1102', 'Workshop')],
+    THU: [L('09:20', '10:10', 'EC1101', 'LH-104'), L('11:20', '12:10', 'HM1101', 'LH-104'), L('12:10', '13:00', 'MA1101', 'LH-104'), L('14:00', '14:50', 'CS1101', 'LH-104')],
+    FRI: [LAB('10:10', '13:00', 'CS1102', 'CS Lab'), { start: '14:00', end: '16:50', code: 'HM1102', kind: 'Tutorial', room: 'Campus' }],
+    SAT: [],
+  },
+}
+
+export function timetableForUser(branchCode?: string, semester?: string): Record<string, Slot[]> {
+  if (semester === 'I' && (branchCode === '11' || branchCode === '12' || branchCode === '13' || branchCode === '14')) {
+    return FIRST_YEAR_TIMETABLES[branchCode]
+  }
+  return TIMETABLE
+}
+
 export type Category = 'Academic' | 'Exam' | 'CR Updates'
 export type Notice = {
   id: string
