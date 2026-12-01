@@ -6,6 +6,7 @@ build/
 !.env.example
 .omni/
 .vite/
+android/app/google-services.json
 vite.config.*.timestamp-*
 *.tsbuildinfo
 *-debug.log*

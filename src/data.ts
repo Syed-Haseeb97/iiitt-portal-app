@@ -146,13 +146,32 @@ export const COURSE_NAMES: Record<string, { name: string; faculty: string }> = {
 
 const LAB = (start: string, end: string, code: string, room: string): Slot => ({ start, end, code, kind: 'Lab', room })
 
-export const FIRST_YEAR_TIMETABLES: Record<'11' | '12' | '13' | '14', Record<string, Slot[]>> = {
+export function inferLabBatchFromRoll(rollOrEmail?: string | null): '1' | '2' | '3' | null {
+  if (!rollOrEmail) return null
+  const clean = rollOrEmail.toLowerCase().trim().split('@')[0] || ''
+  const match = clean.match(/^(?:20)?\d{2}(?:11|12|13|14)(\d{1,4})$/)
+  if (match && match[1]) {
+    const num = parseInt(match[1], 10)
+    if (num <= 22) return '1'
+    if (num <= 45) return '2'
+    return '3'
+  }
+  return null
+}
+
+export function getISTTodayKey(): (typeof DAYS)[number] {
+  const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(new Date()).toUpperCase()
+  if (wd === 'MON' || wd === 'TUE' || wd === 'WED' || wd === 'THU' || wd === 'FRI' || wd === 'SAT') return wd
+  return 'MON'
+}
+
+export const FIRST_YEAR_TIMETABLES: Record<'11' | '12' | '13' | '14', Record<string, (Slot & { batch?: '1' | '2' | '3' })[]>> = {
   '11': {
-    MON: [L('09:20', '10:10', 'CS1101', 'LH-101'), LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), LAB('14:00', '16:50', 'ME1101', 'Drawing Hall')],
-    TUE: [LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), L('14:00', '14:50', 'MA1103', 'LH-101'), L('14:50', '16:50', 'EC1103', 'LH-101')],
+    MON: [L('09:20', '10:10', 'CS1101', 'LH-101'), { ...LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), batch: '1' }, LAB('14:00', '16:50', 'ME1101', 'Drawing Hall')],
+    TUE: [{ ...LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), batch: '2' }, L('14:00', '14:50', 'MA1103', 'LH-101'), L('14:50', '16:50', 'EC1103', 'LH-101')],
     WED: [L('09:20', '10:10', 'EC1103', 'LH-101'), LAB('10:10', '13:00', 'CS1102', 'CS Lab'), L('14:00', '14:50', 'MA1103', 'LH-101'), L('14:50', '15:40', 'PH1101', 'LH-101')],
     THU: [L('09:20', '10:10', 'MA1103', 'LH-101'), L('10:10', '11:00', 'ME1101', 'LH-101'), L('11:20', '12:10', 'CS1101', 'LH-101'), L('12:10', '13:00', 'EC1103', 'LH-101'), L('14:00', '14:50', 'PH1101', 'LH-101')],
-    FRI: [L('09:20', '10:10', 'CS1101', 'LH-101'), LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), L('14:00', '14:50', 'PH1101', 'LH-101'), { start: '14:50', end: '16:50', code: 'HM1102', kind: 'Tutorial', room: 'Campus' }],
+    FRI: [L('09:20', '10:10', 'CS1101', 'LH-101'), { ...LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), batch: '3' }, L('14:00', '14:50', 'PH1101', 'LH-101'), { start: '14:50', end: '16:50', code: 'HM1102', kind: 'Tutorial', room: 'Campus' }],
     SAT: [],
   },
   '12': {
@@ -166,9 +185,9 @@ export const FIRST_YEAR_TIMETABLES: Record<'11' | '12' | '13' | '14', Record<str
   '13': {
     MON: [L('10:10', '11:00', 'ME1101', 'LH-103'), L('11:20', '12:10', 'MA1103', 'LH-103'), L('14:00', '14:50', 'CS1101', 'LH-103'), L('14:50', '15:40', 'PH1101', 'LH-103')],
     TUE: [L('09:20', '10:10', 'CS1101', 'LH-103'), LAB('10:10', '13:00', 'CS1102', 'CS Lab'), L('14:00', '14:50', 'EC1103', 'LH-103'), L('14:50', '15:40', 'PH1101', 'LH-103')],
-    WED: [L('09:20', '10:10', 'MA1103', 'LH-103'), LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), LAB('14:00', '16:50', 'ME1101', 'Drawing Hall')],
-    THU: [L('09:20', '10:10', 'EC1103', 'LH-103'), LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), L('14:00', '14:50', 'CS1101', 'LH-103'), L('14:50', '16:50', 'EC1103', 'LH-103')],
-    FRI: [L('09:20', '10:10', 'MA1103', 'LH-103'), L('10:10', '12:10', 'HM1102', 'Campus'), L('12:10', '13:00', 'PH1101', 'LH-103'), LAB('14:00', '16:50', 'PH1102', 'Physics Lab')],
+    WED: [L('09:20', '10:10', 'MA1103', 'LH-103'), { ...LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), batch: '1' }, LAB('14:00', '16:50', 'ME1101', 'Drawing Hall')],
+    THU: [L('09:20', '10:10', 'EC1103', 'LH-103'), { ...LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), batch: '2' }, L('14:00', '14:50', 'CS1101', 'LH-103'), L('14:50', '16:50', 'EC1103', 'LH-103')],
+    FRI: [L('09:20', '10:10', 'MA1103', 'LH-103'), L('10:10', '12:10', 'HM1102', 'Campus'), L('12:10', '13:00', 'PH1101', 'LH-103'), { ...LAB('14:00', '16:50', 'PH1102', 'Physics Lab'), batch: '3' }],
     SAT: [],
   },
   '14': {
@@ -181,9 +200,16 @@ export const FIRST_YEAR_TIMETABLES: Record<'11' | '12' | '13' | '14', Record<str
   },
 }
 
-export function timetableForUser(branchCode?: string, semester?: string): Record<string, Slot[]> {
+export function timetableForUser(branchCode?: string, semester?: string, rollOrEmail?: string | null): Record<string, Slot[]> {
   if (semester === 'I' && (branchCode === '11' || branchCode === '12' || branchCode === '13' || branchCode === '14')) {
-    return FIRST_YEAR_TIMETABLES[branchCode]
+    const base = FIRST_YEAR_TIMETABLES[branchCode]
+    const batch = inferLabBatchFromRoll(rollOrEmail)
+    if (!batch) return base
+    const filtered: Record<string, Slot[]> = {}
+    for (const d of DAYS) {
+      filtered[d] = (base[d] || []).filter((slot) => !slot.batch || slot.batch === batch)
+    }
+    return filtered
   }
   return TIMETABLE
 }

@@ -10,11 +10,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!user) return;
 
   const sql = getSql();
-  const courses = await sql`
+  const targetSem = user.semester === 'I' ? 'I' : 'IV';
+  const targetBranch = user.branchCode || '11';
+
+  let courses = await sql`
     SELECT code, name, branch_code, semester, faculty_name, faculty_email, credits, slot_letter
-    FROM courses
-    ORDER BY code ASC
+    FROM course_offerings
+    WHERE branch_code = ${targetBranch} AND semester = ${targetSem}
+    ORDER BY slot_letter ASC, code ASC
   `;
+
+  if (courses.length === 0) {
+    courses = await sql`
+      SELECT code, name, branch_code, semester, faculty_name, faculty_email, credits, slot_letter
+      FROM courses
+      WHERE semester = 'IV'
+      ORDER BY code ASC
+    `;
+  }
 
   const counts = await sql`
     SELECT

@@ -3,9 +3,11 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { ensureSchema, getSql, getTelemetryStats } from '../_lib/db.js';
 import {
   hashOtp,
+  inferStudentFromIdentifier,
+  isDesignatedCR,
   isValidInstitutionalEmail,
   normalizeEmail,
-  resolveBranchFromIdentifier,
+  OFFICIAL_FACULTY_ROSTER,
   setCors,
   signSessionToken,
   type PortalRole,
@@ -65,20 +67,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     let isNewMember = false;
     if (userRows.length === 0) {
-      const localPart = email.split('@')[0] || '';
-      const roll = localPart.toUpperCase();
-      const { branchCode, branchName } = resolveBranchFromIdentifier(localPart);
-      const role: PortalRole = roll === '261161' || roll === '241120' ? 'cr' : 'student';
-      const userId = `u-${crypto.randomUUID().slice(0, 8)}`;
+      const faculty = OFFICIAL_FACULTY_ROSTER[email];
+      if (faculty) {
+        const userId = `u-${faculty.staffId.toLowerCase()}`;
+        userRows = await sql`
+          INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section, last_seen_at)
+          VALUES (${userId}, ${email}, ${faculty.name}, ${faculty.staffId}, 'lecturer', '11', ${faculty.department}, '', ${faculty.designation}, NOW())
+          RETURNING id, email, name, roll_number, role, branch_code, branch_name, semester, section, active, prefs
+        `;
+      } else {
+        const inferred = inferStudentFromIdentifier(email);
+        const role: PortalRole = isDesignatedCR(inferred.rollNumber) ? 'cr' : 'student';
+        const displayName = role === 'cr' ? `CR ${inferred.rollNumber}` : `Student ${inferred.rollNumber}`;
+        const userId = `u-${inferred.rollNumber.toLowerCase()}-${crypto.randomUUID().slice(0, 4)}`;
 
-      userRows = await sql`
-        INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section, last_seen_at)
-        VALUES (${userId}, ${email}, ${`Student ${roll}`}, ${roll}, ${role}, ${branchCode}, ${branchName}, 'IV', 'Section A', NOW())
-        RETURNING id, email, name, roll_number, role, branch_code, branch_name, semester, section, active, prefs
-      `;
+        userRows = await sql`
+          INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section, last_seen_at)
+          VALUES (${userId}, ${email}, ${displayName}, ${inferred.rollNumber}, ${role}, ${inferred.branchCode}, ${inferred.branchName}, ${inferred.semester}, ${`Batch ${inferred.labBatch}`}, NOW())
+          RETURNING id, email, name, roll_number, role, branch_code, branch_name, semester, section, active, prefs
+        `;
+      }
       isNewMember = true;
     } else {
-      await sql`UPDATE users SET last_seen_at = NOW() WHERE id = ${userRows[0].id}`;
+      const current = userRows[0];
+      const shouldPromoteCR = current.role === 'student' && isDesignatedCR(current.roll_number || email);
+      if (shouldPromoteCR) {
+        userRows = await sql`
+          UPDATE users SET role = 'cr', last_seen_at = NOW()
+          WHERE id = ${current.id}
+          RETURNING id, email, name, roll_number, role, branch_code, branch_name, semester, section, active, prefs
+        `;
+      } else {
+        await sql`UPDATE users SET last_seen_at = NOW() WHERE id = ${current.id}`;
+      }
     }
 
     const u = userRows[0];
@@ -90,7 +111,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     await sql`
       INSERT INTO audit_events (id, actor, event_type, target)
-      VALUES (${`a-${crypto.randomUUID().slice(0, 8)}`}, ${u.roll_number}, 'SIGN-IN', ${`${u.email} verified (${u.role})`})
+      VALUES (${`a-${crypto.randomUUID().slice(0, 8)}`}, ${u.roll_number}, ${isNewMember ? 'ROSTER_JOIN' : 'SIGN-IN'}, ${`${u.email} verified (${u.role})`})
     `;
 
     const stats = await getTelemetryStats(sql);

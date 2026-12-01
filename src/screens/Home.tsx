@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CURRENT_START, COURSE_NAMES, TODAY, canMiss, ledgerFor, mustAttend, pctOf, statusLabel, statusOf, timetableForUser, type Subject, type Tone } from '../data'
+import { CURRENT_START, COURSE_NAMES, canMiss, getISTTodayKey, ledgerFor, mustAttend, pctOf, statusLabel, statusOf, timetableForUser, type Subject, type Tone } from '../data'
 import { useApp } from '../store'
 import { Icon, Pill, Screen, Sheet, Skeleton, cn, toneText, useLoading } from '../ui'
 
@@ -38,7 +38,8 @@ export function Home() {
   const pct = pctOf(A, T)
   const tone = statusOf(pct)
   const buf = buffer(A, T)
-  const today = timetableForUser(user?.branchCode, activeMe.sem)[TODAY]
+  const todayKey = getISTTodayKey()
+  const today = timetableForUser(user?.branchCode, activeMe.sem, activeMe.roll)[todayKey] || []
   const ranked = [...subjects].sort((a, b) => pctOf(a.attended, a.total) - pctOf(b.attended, b.total))
   const initials = activeMe.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const todayLabel = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })

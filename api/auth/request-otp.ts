@@ -1,8 +1,86 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import { ensureSchema, getSql } from '../_lib/db.js';
-import { hashOtp, isValidInstitutionalEmail, normalizeEmail, resolveBranchFromIdentifier, setCors } from '../_lib/auth.js';
+import {
+  hashOtp,
+  inferStudentFromIdentifier,
+  isValidInstitutionalEmail,
+  normalizeEmail,
+  OFFICIAL_FACULTY_ROSTER,
+  setCors,
+} from '../_lib/auth.js';
+
+async function sendOtpEmail(params: { to: string; code: string; subtitle: string }): Promise<{ delivered: boolean; note: string }> {
+  const html = `
+    <div style="font-family: Inter, -apple-system, sans-serif; background:#0a0a0a; color:#f5f5f5; padding:32px;">
+      <div style="max-width:440px; margin:0 auto; background:#141414; border:1px solid #262626; border-radius:16px; padding:28px;">
+        <p style="font-family:monospace; font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#8a8a8a; margin:0 0 8px;">IIIT Tiruchirappalli</p>
+        <h1 style="font-size:26px; margin:0 0 12px; font-weight:600;">Institutional Sign-In</h1>
+        <p style="font-size:14px; color:#8a8a8a; line-height:1.5;">Use this 6-digit one-time code to sign in to the IIITT Student Portal app. It expires in 15 minutes.</p>
+        <div style="font-family:monospace; font-size:32px; letter-spacing:6px; font-weight:bold; text-align:center; padding:18px; margin:20px 0; background:#1c1c1c; border:1px solid #262626; border-radius:12px; color:#facc15;">${params.code}</div>
+        <p style="font-size:12px; color:#8a8a8a; margin:0;">Requested for ${params.to} (${params.subtitle}).</p>
+      </div>
+    </div>
+  `;
+  const text = `IIIT Tiruchirappalli Student Portal\n\nYour 6-digit verification code is: ${params.code}\nExpires in 15 minutes.\nAccount: ${params.to}`;
+
+  const provider = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase() || (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD ? 'gmail' : 'resend');
+
+  if (provider === 'gmail' && process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim()) {
+    const gmailUser = process.env.GMAIL_USER.trim();
+    const gmailPass = process.env.GMAIL_APP_PASSWORD.trim();
+    const fromAddr = process.env.EMAIL_FROM?.trim() || `IIIT Trichy Student Portal <${gmailUser}>`;
+
+    for (const [port, secure] of [[465, true], [587, false]] as const) {
+      try {
+        const transporter = nodemailer.createTransport({
+          host: 'smtp.gmail.com',
+          port,
+          secure,
+          auth: { user: gmailUser, pass: gmailPass },
+          connectionTimeout: 5000,
+          greetingTimeout: 5000,
+          socketTimeout: 6000,
+        });
+        await transporter.sendMail({
+          from: fromAddr,
+          to: params.to,
+          subject: `${params.code} is your IIITT Portal sign-in code`,
+          html,
+          text,
+        });
+        return { delivered: true, note: '6-digit verification code sent via institutional mail.' };
+      } catch (err) {
+        console.warn(`[auth/request-otp] Gmail SMTP port ${port} failed:`, err instanceof Error ? err.message : err);
+      }
+    }
+  }
+
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const fromResend = process.env.EMAIL_FROM?.trim() || 'IIITT Student Portal <onboarding@resend.dev>';
+  if (resendKey) {
+    try {
+      const resend = new Resend(resendKey);
+      const res = await resend.emails.send({
+        from: fromResend,
+        to: [params.to],
+        subject: `${params.code} is your IIITT Portal sign-in code`,
+        html,
+        text,
+      });
+      if (!res.error) {
+        return { delivered: true, note: '6-digit verification code sent to your inbox.' };
+      }
+      return { delivered: false, note: `Email relay notice: ${res.error.message}` };
+    } catch (err) {
+      console.error('[auth/request-otp] Resend fallback failed:', err);
+    }
+  }
+
+  return { delivered: false, note: 'Mail relay unavailable; preview code enabled.' };
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (setCors(req, res)) return;
@@ -20,22 +98,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const sql = getSql();
-    const existing = await sql`SELECT id, active, role, name FROM users WHERE email = ${email}`;
-    const localPart = email.split('@')[0] || '';
-    const isRollPattern = /^(?:20)?\d{2}(11|12|13|14)\d{2,4}$/.test(localPart);
-
-    // Allow rostered users OR valid IIITT student roll-number emails (auto-provisioned as student on verify)
-    if (existing.length === 0 && !isRollPattern) {
-      return res.status(403).json({
-        error: 'This @iiitt.ac.in address is not on the approved roster. Contact the Registrar or use your roll number email.',
-      });
-    }
-
+    const existing = await sql`SELECT id, active FROM users WHERE email = ${email}`;
     if (existing.length > 0 && !existing[0].active) {
       return res.status(403).json({ error: 'This account has been deactivated by administration.' });
     }
 
-    // Generate 6-digit OTP
+    // Any valid @iiitt.ac.in email is allowed and auto-registered on verification
+    const faculty = OFFICIAL_FACULTY_ROSTER[email];
+    const inferred = inferStudentFromIdentifier(email);
+    const subtitle = faculty ? `${faculty.department} · Faculty` : `${inferred.branchName} · Batch ${inferred.batch}`;
+
     const code = String(crypto.randomInt(100000, 999999));
     const codeHash = hashOtp(email, code);
     const id = crypto.randomUUID();
@@ -46,52 +118,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       VALUES (${id}, ${email}, ${codeHash}, ${expiresAt})
     `;
 
-    let emailDelivered = false;
-    let deliveryNote = 'Verification code dispatched via Resend.';
+    const mail = await sendOtpEmail({ to: email, code, subtitle });
 
-    const resendKey = process.env.RESEND_API_KEY?.trim();
-    const fromAddr = process.env.EMAIL_FROM?.trim() || 'IIITT Student Portal <onboarding@resend.dev>';
-
-    if (resendKey) {
-      try {
-        const resend = new Resend(resendKey);
-        const sendRes = await resend.emails.send({
-          from: fromAddr,
-          to: [email],
-          subject: `${code} is your IIITT Portal sign-in code`,
-          html: `
-            <div style="font-family: Georgia, serif; background:#F5F3EE; color:#16181D; padding:32px;">
-              <div style="max-width:440px; margin:0 auto; background:#FFFFFF; border:1px solid #C8C2B5; border-radius:16px; padding:28px;">
-                <p style="font-family:monospace; font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#5F626A; margin:0 0 8px;">IIIT Tiruchirappalli</p>
-                <h1 style="font-size:28px; margin:0 0 12px; font-weight:normal;">Institutional Sign-In</h1>
-                <p style="font-family:sans-serif; font-size:14px; color:#5F626A; line-height:1.5;">Use this 6-digit one-time code to sign in to the IIITT Student Portal mobile app. It expires in 15 minutes.</p>
-                <div style="font-family:monospace; font-size:32px; letter-spacing:6px; font-weight:bold; text-align:center; padding:18px; margin:20px 0; background:#F5F3EE; border:1px solid #C8C2B5; border-radius:12px;">${code}</div>
-                <p style="font-family:sans-serif; font-size:12px; color:#5F626A; margin:0;">Requested for ${email}${isRollPattern ? ` (${resolveBranchFromIdentifier(email).branchName})` : ''}.</p>
-              </div>
-            </div>
-          `,
-        });
-        if (!sendRes.error) {
-          emailDelivered = true;
-        } else {
-          deliveryNote = `Resend sandbox restriction: ${sendRes.error.message}. Use preview code for testing.`;
-        }
-      } catch (mailErr) {
-        console.error('[auth/request-otp] Resend error:', mailErr);
-        deliveryNote = 'Mail relay unavailable; preview code enabled for verification.';
-      }
-    } else {
-      deliveryNote = 'RESEND_API_KEY not set; preview code enabled.';
-    }
-
-    // Only expose devPreviewCode when Resend could not deliver to an unverified institutional domain
     return res.status(200).json({
       ok: true,
       email,
-      emailDelivered,
-      message: deliveryNote,
+      emailDelivered: mail.delivered,
+      message: mail.note,
       expiresInSeconds: 900,
-      ...(emailDelivered ? {} : { devPreviewCode: code }),
+      ...(mail.delivered ? {} : { devPreviewCode: code }),
     });
   } catch (err: unknown) {
     console.error('[auth/request-otp]', err);

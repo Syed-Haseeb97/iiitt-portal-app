@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { COURSE_NAMES, CURRENT_START, DAYS, TODAY, subjectByCode, timetableForUser } from '../data'
+import { COURSE_NAMES, CURRENT_START, DAYS, getISTTodayKey, subjectByCode, timetableForUser } from '../data'
 import { useApp } from '../store'
 import { EmptyState, Header, Icon, Screen, Sheet, cn } from '../ui'
 
@@ -9,9 +9,10 @@ const cap = (d: string) => d.charAt(0) + d.slice(1).toLowerCase()
 
 export function Timetable() {
   const { user, activeMe } = useApp()
-  const [day, setDay] = useState<(typeof DAYS)[number]>(TODAY)
+  const todayKey = getISTTodayKey()
+  const [day, setDay] = useState<(typeof DAYS)[number]>(todayKey)
   const [full, setFull] = useState(false)
-  const tt = timetableForUser(user?.branchCode, activeMe.sem)
+  const tt = timetableForUser(user?.branchCode, activeMe.sem, activeMe.roll)
   const slots = tt[day]
   const eyebrow = `${activeMe.branch}, Semester ${activeMe.sem}, ${activeMe.section}`
 
@@ -28,7 +29,7 @@ export function Timetable() {
       >
         <div className="-mx-5 mt-3 flex border-b border-hair px-5" role="tablist" aria-label="Day">
           {DAYS.map((d) => (
-            <button key={d} role="tab" aria-selected={d === day} onClick={() => setDay(d)} className={cn('relative h-11 flex-1 text-[12px] font-medium', d === day ? 'text-ink' : d === TODAY ? 'text-accent' : 'text-graphite')}>
+            <button key={d} role="tab" aria-selected={d === day} onClick={() => setDay(d)} className={cn('relative h-11 flex-1 text-[12px] font-medium', d === day ? 'text-ink' : d === todayKey ? 'text-accent' : 'text-graphite')}>
               {cap(d)}
               {d === day && <span className="absolute inset-x-2 -bottom-px h-0.5 bg-accent" />}
             </button>
@@ -43,8 +44,8 @@ export function Timetable() {
           <ul className="space-y-2">
             {slots.map((s) => {
               const sub = subjectByCode(s.code) ?? COURSE_NAMES[s.code]
-              const now = day === TODAY && s.start === CURRENT_START
-              const past = day === TODAY && s.start < CURRENT_START
+              const now = day === todayKey && s.start === CURRENT_START
+              const past = day === todayKey && s.start < CURRENT_START
               return (
                 <li key={s.start} className={cn('flex gap-4 rounded-[var(--radius-card)] bg-card p-4', now && 'outline outline-2 -outline-offset-2 outline-accent', past && 'opacity-50')}>
                   <div className="w-12 shrink-0 font-mono">
@@ -66,12 +67,12 @@ export function Timetable() {
         )}
       </div>
 
-      {full && <WeekSheet tt={tt} eyebrow={eyebrow} onClose={() => setFull(false)} />}
+      {full && <WeekSheet tt={tt} eyebrow={eyebrow} todayKey={todayKey} onClose={() => setFull(false)} />}
     </Screen>
   )
 }
 
-function WeekSheet({ tt, eyebrow, onClose }: { tt: Record<string, import('../data').Slot[]>; eyebrow: string; onClose: () => void }) {
+function WeekSheet({ tt, eyebrow, todayKey, onClose }: { tt: Record<string, import('../data').Slot[]>; eyebrow: string; todayKey: string; onClose: () => void }) {
   const activeStarts = SLOT_STARTS.filter((st) => WEEKDAYS.some((d) => tt[d].some((s) => s.start === st)))
   return (
     <Sheet onClose={onClose} eyebrow={eyebrow} title="Full timetable">
@@ -82,7 +83,7 @@ function WeekSheet({ tt, eyebrow, onClose }: { tt: Record<string, import('../dat
               <tr>
                 <th className="w-11" />
                 {WEEKDAYS.map((d) => (
-                  <th key={d} scope="col" className={cn('pb-1 text-center text-[11px] font-semibold', d === TODAY ? 'text-accent' : 'text-graphite')}>{cap(d)}</th>
+                  <th key={d} scope="col" className={cn('pb-1 text-center text-[11px] font-semibold', d === todayKey ? 'text-accent' : 'text-graphite')}>{cap(d)}</th>
                 ))}
               </tr>
             </thead>
@@ -92,7 +93,7 @@ function WeekSheet({ tt, eyebrow, onClose }: { tt: Record<string, import('../dat
                   <th scope="row" className="pr-1 align-top font-mono text-[10px] font-normal text-graphite">{start}</th>
                   {WEEKDAYS.map((d) => {
                     const slot = tt[d].find((s) => s.start === start)
-                    const now = d === TODAY && start === CURRENT_START
+                    const now = d === todayKey && start === CURRENT_START
                     if (!slot) return <td key={d} className="rounded-lg bg-card/40" />
                     return (
                       <td key={d} className={cn('rounded-lg px-1.5 py-2 align-top', now ? 'bg-accent text-accent-ink' : 'bg-card')}>

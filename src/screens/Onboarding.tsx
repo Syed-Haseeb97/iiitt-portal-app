@@ -105,7 +105,7 @@ export function SignIn() {
         {msg && <div className={cn('mt-2 font-mono text-[10.5px] uppercase tracking-wider', msg.t === 'ok' ? 'text-safe' : msg.t === 'err' ? 'text-risk' : 'text-graphite')}>{msg.s}</div>}
         <div className="mt-5 flex flex-wrap gap-2">
           {[
-            ['261161' + DOMAIN, 'CR'],
+            ['261108' + DOMAIN, 'CR'],
             ['241101' + DOMAIN, 'Student'],
             ['venkatesan' + DOMAIN, 'Faculty'],
             ['meera.iyer' + DOMAIN, 'Admin'],

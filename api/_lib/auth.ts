@@ -18,6 +18,39 @@ export interface AuthUser {
   prefs: Record<string, boolean>;
 }
 
+export const DESIGNATED_CR_ROLLS = ['261108'];
+
+export interface FacultyRosterEntry {
+  email: string;
+  name: string;
+  department: string;
+  staffId: string;
+  designation: string;
+  courses: string[];
+}
+
+export const OFFICIAL_FACULTY_ROSTER: Record<string, FacultyRosterEntry> = {
+  'karuppasamys.tf@iiitt.ac.in': { email: 'karuppasamys.tf@iiitt.ac.in', name: 'Mr. Karuppasamy S', department: 'Science & Humanities (Mathematics)', staffId: 'FAC-MATH-01', designation: 'Teaching Faculty', courses: ['MA1103'] },
+  'kamakshik@iiitt.ac.in': { email: 'kamakshik@iiitt.ac.in', name: 'Dr. K. Kamakshi', department: 'Science & Humanities (Physics)', staffId: 'FAC-PHY-01', designation: 'Assistant Professor', courses: ['PH1101', 'PH1102'] },
+  'anoopjt@iiitt.ac.in': { email: 'anoopjt@iiitt.ac.in', name: 'Dr. Anoop Jacob Thomas', department: 'Computer Science & Engineering', staffId: 'FAC-CSE-01', designation: 'Assistant Professor', courses: ['CS1101'] },
+  'velmuruganc@iiitt.ac.in': { email: 'velmuruganc@iiitt.ac.in', name: 'Dr. Velmurugan C', department: 'Mechanical Engineering', staffId: 'FAC-MECH-01', designation: 'Assistant Professor', courses: ['ME1101', 'ME2101', 'ME1102'] },
+  'tdevashena@gmail.com': { email: 'tdevashena@gmail.com', name: 'Dr. T. Devashena', department: 'Electronics & Communication Engineering', staffId: 'FAC-ECE-01', designation: 'Visiting Faculty', courses: ['EC1103'] },
+  'devashena@iiitt.ac.in': { email: 'devashena@iiitt.ac.in', name: 'Dr. T. Devashena', department: 'Electronics & Communication Engineering', staffId: 'FAC-ECE-01', designation: 'Visiting Faculty', courses: ['EC1103'] },
+  'jayasrik.tf@iiitt.ac.in': { email: 'jayasrik.tf@iiitt.ac.in', name: 'Dr. K. Jayasri', department: 'Computer Science & Engineering', staffId: 'FAC-CSE-02', designation: 'Teaching Faculty', courses: ['CS1102'] },
+  'ravib@iiitt.ac.in': { email: 'ravib@iiitt.ac.in', name: 'Dr. B. Ravi', department: 'Humanities & Social Sciences', staffId: 'FAC-HUM-01', designation: 'Assistant Professor', courses: ['HM1102'] },
+  'poornimap.tf@iiitt.ac.in': { email: 'poornimap.tf@iiitt.ac.in', name: 'Dr. Poornima P', department: 'Science & Humanities (Mathematics)', staffId: 'FAC-MATH-02', designation: 'Teaching Faculty', courses: ['MA1101'] },
+  'sindhuv@iiitt.ac.in': { email: 'sindhuv@iiitt.ac.in', name: 'Dr. Sindhu V', department: 'Humanities & Social Sciences (English)', staffId: 'FAC-HUM-02', designation: 'Assistant Professor', courses: ['HM1101'] },
+  'kokilaj@iiitt.ac.in': { email: 'kokilaj@iiitt.ac.in', name: 'Dr. J. Kokila', department: 'Computer Science & Engineering', staffId: 'FAC-CSE-03', designation: 'Assistant Professor', courses: ['CS1101', 'CS1102'] },
+  'harishadhithyam@iiitt.ac.in': { email: 'harishadhithyam@iiitt.ac.in', name: 'Dr. M. Harish Adhithya', department: 'Electronics & Communication Engineering', staffId: 'FAC-ECE-02', designation: 'Assistant Professor', courses: ['EC1101', 'EC1102'] },
+};
+
+const COURSE_CODE_MAP: Record<string, string> = {
+  '11': 'Computer Science & Engineering',
+  '12': 'Electronics & Communication Engineering',
+  '13': 'CSE (AI & Data Science)',
+  '14': 'ECE (VLSI Design)',
+};
+
 const getJwtSecret = () => {
   const secret = process.env.JWT_SECRET || process.env.DATABASE_URL || 'iiitt-dev-fallback-secret-change-in-prod';
   return new TextEncoder().encode(secret);
@@ -28,7 +61,8 @@ export function normalizeEmail(email: string): string {
 }
 
 export function isValidInstitutionalEmail(email: string): boolean {
-  return /^[a-z0-9._-]+@iiitt\.ac\.in$/i.test(email.trim());
+  const clean = normalizeEmail(email);
+  return /^[^\s@]+@iiitt\.ac\.in$/i.test(clean) || clean in OFFICIAL_FACULTY_ROSTER;
 }
 
 export function hashOtp(email: string, code: string): string {
@@ -36,17 +70,49 @@ export function hashOtp(email: string, code: string): string {
   return crypto.createHmac('sha256', secret).update(`${normalizeEmail(email)}:${code.trim()}`).digest('hex');
 }
 
-export function resolveBranchFromIdentifier(identifier: string): { branchCode: string; branchName: string } {
+export function inferStudentFromIdentifier(identifier: string): {
+  rollNumber: string;
+  batch: string;
+  semester: string;
+  branchCode: '11' | '12' | '13' | '14';
+  branchName: string;
+  labBatch: '1' | '2' | '3';
+} {
   const clean = identifier.trim().toLowerCase().split('@')[0] || '';
-  const match = clean.match(/^(?:20)?\d{2}(11|12|13|14)\d{2,4}$/);
-  const code = match?.[1] || '11';
-  const names: Record<string, string> = {
-    '11': 'Computer Science & Engineering',
-    '12': 'Electronics & Communication Engineering',
-    '13': 'CSE (AI & Data Science)',
-    '14': 'ECE (VLSI Design)',
+  const match = clean.match(/^(?:20)?([0-9]{2})(11|12|13|14)([0-9]{2,4})$/);
+
+  if (match) {
+    const intake = match[1]!;
+    const branchCode = match[2]! as '11' | '12' | '13' | '14';
+    const classRoll = match[3]!;
+    const num = parseInt(classRoll, 10);
+    const labBatch: '1' | '2' | '3' = num <= 22 ? '1' : num <= 45 ? '2' : '3';
+    const semester = intake === '26' ? 'I' : intake === '25' ? 'III' : intake === '24' ? 'IV' : 'I';
+    return {
+      rollNumber: `${intake}${branchCode}${classRoll}`.toUpperCase(),
+      batch: `20${intake}`,
+      semester,
+      branchCode,
+      branchName: COURSE_CODE_MAP[branchCode],
+      labBatch,
+    };
+  }
+
+  // Fallback for non-numeric institutional usernames
+  const rollNumber = clean.toUpperCase().slice(0, 20) || 'STUDENT';
+  return {
+    rollNumber,
+    batch: '2026',
+    semester: 'I',
+    branchCode: '11',
+    branchName: COURSE_CODE_MAP['11'],
+    labBatch: '1',
   };
-  return { branchCode: code, branchName: names[code] || names['11'] };
+}
+
+export function isDesignatedCR(rollOrEmail: string): boolean {
+  const clean = rollOrEmail.trim().toUpperCase().split('@')[0] || '';
+  return DESIGNATED_CR_ROLLS.includes(clean);
 }
 
 export async function signSessionToken(user: { id: string; email: string; role: PortalRole }): Promise<string> {

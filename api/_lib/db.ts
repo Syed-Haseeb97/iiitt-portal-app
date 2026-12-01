@@ -78,6 +78,20 @@ async function runMigrationsAndSeed() {
   `;
 
   await sql`
+    CREATE TABLE IF NOT EXISTS course_offerings (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      branch_code TEXT NOT NULL,
+      semester TEXT NOT NULL,
+      faculty_name TEXT NOT NULL,
+      faculty_email TEXT NOT NULL,
+      credits INTEGER NOT NULL DEFAULT 3,
+      slot_letter TEXT NOT NULL
+    )
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
       course_code TEXT NOT NULL,
@@ -172,6 +186,99 @@ async function runMigrationsAndSeed() {
   const existingUsers = await sql`SELECT COUNT(*)::int AS cnt FROM users`;
   if ((existingUsers[0]?.cnt ?? 0) === 0) {
     await seedInitialData(sql);
+  }
+  await ensureInstitutionalBaseline(sql);
+}
+
+async function ensureInstitutionalBaseline(sql: ReturnType<typeof getSql>) {
+  // Guarantee designated CR 261108 exists with role='cr'
+  await sql`
+    INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section)
+    VALUES ('u-261108', '261108@iiitt.ac.in', 'CR 261108', '261108', 'cr', '11', 'Computer Science & Engineering', 'I', 'Batch 1')
+    ON CONFLICT (email) DO UPDATE SET role = 'cr', semester = 'I', branch_code = '11'
+  `;
+
+  // Seed 1st-year faculty accounts idempotently
+  const firstYearFaculty: Array<[string, string, string, string, string, string]> = [
+    ['u-fac-math-01', 'karuppasamys.tf@iiitt.ac.in', 'Mr. Karuppasamy S', 'FAC-MATH-01', 'Mathematics', 'Teaching Faculty'],
+    ['u-fac-phy-01', 'kamakshik@iiitt.ac.in', 'Dr. K. Kamakshi', 'FAC-PHY-01', 'Physics', 'Assistant Professor'],
+    ['u-fac-cse-01', 'anoopjt@iiitt.ac.in', 'Dr. Anoop Jacob Thomas', 'FAC-CSE-01', 'CSE', 'Assistant Professor'],
+    ['u-fac-mech-01', 'velmuruganc@iiitt.ac.in', 'Dr. Velmurugan C', 'FAC-MECH-01', 'Mechanical', 'Assistant Professor'],
+    ['u-fac-ece-01', 'devashena@iiitt.ac.in', 'Dr. T. Devashena', 'FAC-ECE-01', 'ECE', 'Visiting Faculty'],
+    ['u-fac-cse-02', 'jayasrik.tf@iiitt.ac.in', 'Dr. K. Jayasri', 'FAC-CSE-02', 'CSE', 'Teaching Faculty'],
+    ['u-fac-hum-01', 'ravib@iiitt.ac.in', 'Dr. B. Ravi', 'FAC-HUM-01', 'Humanities', 'Assistant Professor'],
+    ['u-fac-math-02', 'poornimap.tf@iiitt.ac.in', 'Dr. Poornima P', 'FAC-MATH-02', 'Mathematics', 'Teaching Faculty'],
+    ['u-fac-hum-02', 'sindhuv@iiitt.ac.in', 'Dr. Sindhu V', 'FAC-HUM-02', 'Humanities', 'Assistant Professor'],
+    ['u-fac-cse-03', 'kokilaj@iiitt.ac.in', 'Dr. J. Kokila', 'FAC-CSE-03', 'CSE', 'Assistant Professor'],
+    ['u-fac-ece-02', 'harishadhithyam@iiitt.ac.in', 'Dr. M. Harish Adhithya', 'FAC-ECE-02', 'ECE', 'Assistant Professor'],
+  ];
+
+  for (const [id, email, name, roll, dept, desig] of firstYearFaculty) {
+    await sql`
+      INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section, active)
+      VALUES (${id}, ${email}, ${name}, ${roll}, 'lecturer', '11', ${dept}, '', ${desig}, TRUE)
+      ON CONFLICT (email) DO NOTHING
+    `;
+  }
+
+  // Seed branch-specific course_offerings if empty
+  const existingOfferings = await sql`SELECT COUNT(*)::int AS cnt FROM course_offerings`;
+  if ((existingOfferings[0]?.cnt ?? 0) === 0) {
+    const offerings: Array<[string, string, string, string, string, string, number, string]> = [
+      // Sem IV CSE
+      ['CS204', 'Operating Systems', '11', 'IV', 'Dr. R. Venkatesan', 'venkatesan@iiitt.ac.in', 4, 'A'],
+      ['CS206', 'Database Management Systems', '11', 'IV', 'Dr. S. Lakshmi', 'lakshmi@iiitt.ac.in', 4, 'B'],
+      ['CS208', 'Design & Analysis of Algorithms', '11', 'IV', 'Dr. M. Karthikeyan', 'karthikeyan@iiitt.ac.in', 4, 'C'],
+      ['CS210', 'Computer Networks', '11', 'IV', 'Dr. K. Subramanian', 'subramanian@iiitt.ac.in', 3, 'D'],
+      ['MA202', 'Probability & Statistics', '11', 'IV', 'Dr. P. Anitha', 'anitha@iiitt.ac.in', 3, 'E'],
+      ['HS201', 'Professional Communication', '11', 'IV', 'Prof. N. Rajeshwari', 'rajeshwari@iiitt.ac.in', 2, 'F'],
+      // Sem I CSE (11)
+      ['MA1103', 'Differential Calculus and Matrices', '11', 'I', 'Mr. Karuppasamy S', 'karuppasamys.tf@iiitt.ac.in', 3, 'A'],
+      ['PH1101', 'Physics', '11', 'I', 'Dr. K. Kamakshi', 'kamakshik@iiitt.ac.in', 3, 'B'],
+      ['CS1101', 'Introduction to Computer Programming', '11', 'I', 'Dr. Anoop Jacob Thomas', 'anoopjt@iiitt.ac.in', 3, 'C'],
+      ['ME1101', 'Engineering Graphics', '11', 'I', 'Dr. Velmurugan C', 'velmuruganc@iiitt.ac.in', 2, 'D'],
+      ['EC1103', 'Introduction to Electronics Engineering', '11', 'I', 'Dr. T. Devashena', 'devashena@iiitt.ac.in', 3, 'E'],
+      ['PH1102', 'Physics Laboratory', '11', 'I', 'Dr. K. Kamakshi', 'kamakshik@iiitt.ac.in', 2, 'F'],
+      ['CS1102', 'Introduction to Computer Programming Laboratory', '11', 'I', 'Dr. K. Jayasri', 'jayasrik.tf@iiitt.ac.in', 2, 'G'],
+      ['HM1102', 'NSS / NCC / Emotional Intelligence and Well-Being', '11', 'I', 'Dr. B. Ravi', 'ravib@iiitt.ac.in', 0, 'H'],
+      // Sem I CSE AI & DS (13)
+      ['MA1103', 'Differential Calculus and Matrices', '13', 'I', 'Mr. Karuppasamy S', 'karuppasamys.tf@iiitt.ac.in', 3, 'A'],
+      ['PH1101', 'Physics', '13', 'I', 'Dr. K. Kamakshi', 'kamakshik@iiitt.ac.in', 3, 'B'],
+      ['CS1101', 'Introduction to Computer Programming', '13', 'I', 'Dr. Anoop Jacob Thomas', 'anoopjt@iiitt.ac.in', 3, 'C'],
+      ['ME1101', 'Engineering Graphics', '13', 'I', 'Dr. Velmurugan C', 'velmuruganc@iiitt.ac.in', 3, 'D'],
+      ['EC1103', 'Introduction to Electronics Engineering', '13', 'I', 'Dr. T. Devashena', 'devashena@iiitt.ac.in', 3, 'E'],
+      ['PH1102', 'Physics Laboratory', '13', 'I', 'Dr. K. Kamakshi', 'kamakshik@iiitt.ac.in', 2, 'F'],
+      ['CS1102', 'Introduction to Computer Programming Laboratory', '13', 'I', 'Dr. K. Jayasri', 'jayasrik.tf@iiitt.ac.in', 2, 'G'],
+      ['HM1102', 'NSS / NCC / Emotional Intelligence and Well-Being', '13', 'I', 'Dr. B. Ravi', 'ravib@iiitt.ac.in', 0, 'H'],
+      // Sem I ECE (12)
+      ['MA1101', 'Mathematics-I', '12', 'I', 'Dr. Poornima P', 'poornimap.tf@iiitt.ac.in', 4, 'A'],
+      ['HM1101', 'English for Communication', '12', 'I', 'Dr. Sindhu V', 'sindhuv@iiitt.ac.in', 2, 'B'],
+      ['CS1101', 'Introduction to Computer Programming', '12', 'I', 'Dr. Anoop Jacob Thomas', 'anoopjt@iiitt.ac.in', 2, 'C'],
+      ['EC1101', 'Introduction of ECE', '12', 'I', 'Dr. M. Harish Adhithya', 'harishadhithyam@iiitt.ac.in', 3, 'D'],
+      ['ME2101', 'Basics of Mechanical Engineering', '12', 'I', 'Dr. Velmurugan C', 'velmuruganc@iiitt.ac.in', 3, 'E'],
+      ['EC1102', 'Electronics Laboratory', '12', 'I', 'Dr. M. Harish Adhithya', 'harishadhithyam@iiitt.ac.in', 2, 'F'],
+      ['CS1102', 'Introduction to Computer Programming Laboratory', '12', 'I', 'Dr. J. Kokila', 'kokilaj@iiitt.ac.in', 2, 'G'],
+      ['ME1102', 'Basics of Mechanical Engineering Laboratory', '12', 'I', 'Dr. Velmurugan C', 'velmuruganc@iiitt.ac.in', 2, 'H'],
+      ['HM1102', 'NSS / NCC / Emotional Intelligence and Well-Being', '12', 'I', 'Dr. B. Ravi', 'ravib@iiitt.ac.in', 0, 'I'],
+      // Sem I ECE VLSI (14)
+      ['MA1101', 'Engineering Mathematics-I', '14', 'I', 'Dr. Poornima P', 'poornimap.tf@iiitt.ac.in', 3, 'A'],
+      ['HM1101', 'Technical English', '14', 'I', 'Dr. Sindhu V', 'sindhuv@iiitt.ac.in', 2, 'B'],
+      ['CS1101', 'Introduction to Computer Programming', '14', 'I', 'Dr. J. Kokila', 'kokilaj@iiitt.ac.in', 3, 'C'],
+      ['ME2101', 'Basics of Mechanical Engineering', '14', 'I', 'Dr. Velmurugan C', 'velmuruganc@iiitt.ac.in', 3, 'D'],
+      ['EC1101', 'Introduction of ECE', '14', 'I', 'Dr. M. Harish Adhithya', 'harishadhithyam@iiitt.ac.in', 3, 'E'],
+      ['ME1102', 'Engineering Practice', '14', 'I', 'Dr. Velmurugan C', 'velmuruganc@iiitt.ac.in', 2, 'F'],
+      ['CS1102', 'Introduction to Computer Programming Laboratory', '14', 'I', 'Dr. J. Kokila', 'kokilaj@iiitt.ac.in', 2, 'G'],
+      ['EC1102', 'Electronics Laboratory', '14', 'I', 'Dr. M. Harish Adhithya', 'harishadhithyam@iiitt.ac.in', 2, 'H'],
+      ['HM1102', 'NSS / NCC', '14', 'I', 'Dr. B. Ravi', 'ravib@iiitt.ac.in', 0, 'I'],
+    ];
+
+    for (const [code, name, bCode, sem, fName, fEmail, credits, slot] of offerings) {
+      await sql`
+        INSERT INTO course_offerings (id, code, name, branch_code, semester, faculty_name, faculty_email, credits, slot_letter)
+        VALUES (${`${bCode}-${sem}-${code}`}, ${code}, ${name}, ${bCode}, ${sem}, ${fName}, ${fEmail}, ${credits}, ${slot})
+        ON CONFLICT (id) DO NOTHING
+      `;
+    }
   }
 }
 

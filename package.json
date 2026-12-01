@@ -19,6 +19,7 @@
     "@capacitor/push-notifications": "^9.0.2",
     "@neondatabase/serverless": "^1.2.2",
     "jose": "^6.2.19",
+    "nodemailer": "^10.6.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "resend": "^6.41.0"
@@ -28,6 +29,7 @@
     "@capacitor/cli": "^8.6.3",
     "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vercel/node": "^34.0.0",
