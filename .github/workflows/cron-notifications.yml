@@ -1,0 +1,17 @@
+name: Scheduled Notice Reminders & Daily Digest
+
+on:
+  schedule:
+    # Runs every 15 minutes to dispatch exact 24h-prior notice notifications and daily Discord digest
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-cron:
+    runs-on: ubuntu-latest
+    if: ${{ vars.PORTAL_API_URL != '' }}
+    steps:
+      - name: Trigger /api/cron/notifications
+        run: |
+          curl -sfS -X POST "${{ vars.PORTAL_API_URL }}/api/cron/notifications" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

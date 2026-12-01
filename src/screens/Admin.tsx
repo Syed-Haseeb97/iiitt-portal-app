@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BRANCHES, COURSE_MAP, SEMESTERS, type Correction, type Staff } from '../data'
+import { apiFetch } from '../lib/api'
 import { useApp } from '../store'
 import { Button, Card, Chip, EmptyState, Eyebrow, Field, Header, Icon, Input, Pill, Screen, SectionTitle, Segmented, SearchBar, Select, Sheet, Skeleton, Textarea, Toggle, cn, useLoading } from '../ui'
 
@@ -103,8 +104,12 @@ function Roster() {
         </Card>
       )}
       {imp && (
-        <ImportSheet onClose={() => setImp(false)} onImport={(n) => {
-          setStudents((x) => [...SAMPLE.filter((r) => r[5] === 'ok').map((r) => ({ roll: r[0], name: r[1], branch: r[3], sem: r[4] })), ...x])
+        <ImportSheet onClose={() => setImp(false)} onImport={async (n) => {
+          const validRows = SAMPLE.filter((r) => r[5] === 'ok').map((r) => ({ roll: r[0], name: r[1], email: r[2], branch: r[3], sem: r[4] }))
+          try {
+            await apiFetch('/api/admin', { method: 'POST', body: JSON.stringify({ action: 'import_roster', rows: validRows }) })
+          } catch { /* fallback local */ }
+          setStudents((x) => [...validRows.map((r) => ({ roll: r.roll, name: r.name, branch: r.branch, sem: r.sem })), ...x])
           toast(`${n} students imported`); log('IMPORT', `Student roster, ${n} rows`)
         }} />
       )}
@@ -160,7 +165,12 @@ function StaffReg() {
                 </div>
                 <div className="mt-0.5 font-mono text-[10.5px] tracking-wider text-graphite truncate">{s.id}, {s.dept}</div>
               </button>
-              <Toggle label={`${s.name} active`} on={s.active} onChange={(v) => { setStaff((x) => x.map((y) => (y.id === s.id ? { ...y, active: v } : y))); toast(`${s.name} set ${v ? 'active' : 'inactive'}`, v ? 'ok' : 'info'); log('ROLE', `${s.id} set ${v ? 'active' : 'inactive'}`) }} />
+              <Toggle label={`${s.name} active`} on={s.active} onChange={async (v) => {
+                try {
+                  await apiFetch('/api/admin', { method: 'POST', body: JSON.stringify({ action: 'toggle_staff', staffId: s.id }) })
+                } catch { /* ignore */ }
+                setStaff((x) => x.map((y) => (y.id === s.id ? { ...y, active: v } : y))); toast(`${s.name} set ${v ? 'active' : 'inactive'}`, v ? 'ok' : 'info'); log('ROLE', `${s.id} set ${v ? 'active' : 'inactive'}`)
+              }} />
             </div>
           ))}
         </Card>
@@ -186,7 +196,13 @@ function Corrections() {
   const [adjust, setAdjust] = useState<Correction | null>(null)
   const pending = corrections.filter((c) => c.state === 'pending')
   const done = corrections.filter((c) => c.state !== 'pending')
-  const resolve = (c: Correction, state: Correction['state'], note?: string) => {
+  const resolve = async (c: Correction, state: Correction['state'], note?: string) => {
+    try {
+      await apiFetch('/api/admin', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'review_correction', correctionId: c.id, decision: state }),
+      })
+    } catch { /* ignore */ }
     setCorrections((x) => x.map((y) => (y.id === c.id ? { ...y, state } : y)))
     log('CORRECTION', `${c.roll}, ${c.code}, ${c.date}, ${state}${note ? ' — ' + note : ''}`)
     toast(state === 'rejected' ? 'Correction rejected' : `Correction ${state} for ${c.roll}`, state === 'rejected' ? 'info' : 'ok')

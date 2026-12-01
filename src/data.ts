@@ -1,6 +1,27 @@
 export type Role = 'student' | 'cr' | 'lecturer' | 'admin'
 export type Tone = 'safe' | 'warn' | 'risk'
 
+export type UserProfile = {
+  id: string
+  email: string
+  name: string
+  rollNumber: string
+  role: Role
+  branchCode: string
+  branchName: string
+  semester: string
+  section: string
+  prefs?: Record<string, boolean>
+}
+
+export type TelemetryStats = {
+  totalMembers: number
+  totalStudents: number
+  dauCount: number
+  activeNowCount: number
+  active7dCount: number
+}
+
 export const NOW_LABEL = 'Thu 12 Mar 2026, 10:20'
 
 export const ME = {
@@ -111,6 +132,8 @@ export type Notice = {
   owner: Role | null
   time: string
   target: string
+  eventAt?: string | null
+  createdAt?: string
 }
 export const CATEGORIES: Category[] = ['Academic', 'Exam', 'CR Updates']
 export const TARGETS = ['CSE, SEM IV', 'All CSE', 'ECE, SEM IV', 'All Branches']

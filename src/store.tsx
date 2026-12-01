@@ -1,5 +1,28 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
-import { AUDIT, CORRECTIONS, NOTICES, SESSIONS, STAFF, STUDENTS, NOW_LABEL, type AuditRow, type Correction, type Notice, type Role, type Session, type Staff, type Student } from './data'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  AUDIT,
+  CORRECTIONS,
+  ME,
+  NOTICES,
+  SESSIONS,
+  STAFF,
+  STUDENTS,
+  SUBJECTS,
+  NOW_LABEL,
+  type AuditRow,
+  type Correction,
+  type LedgerRow,
+  type Notice,
+  type Role,
+  type Session,
+  type Staff,
+  type Student,
+  type Subject,
+  type TelemetryStats,
+  type UserProfile,
+} from './data'
+import { apiFetch, getStoredToken, setStoredToken } from './lib/api'
+import { initDeviceNotifications, syncNoticeNotifications } from './lib/notifications'
 
 export type Phase = 'splash' | 'signin' | 'inbox' | 'app'
 export type Tab = 'home' | 'timetable' | 'notices' | 'profile'
@@ -10,10 +33,16 @@ const AUDIT_ACTOR: Record<Role, string> = { student: '241101', cr: '241120', lec
 function useApp_() {
   const [phase, setPhase] = useState<Phase>('splash')
   const [email, setEmail] = useState('')
+  const [devOtpPreview, setDevOtpPreview] = useState<string | null>(null)
+  const [otpNote, setOtpNote] = useState<string>('')
+  const [user, setUser] = useState<UserProfile | null>(null)
+  const [telemetry, setTelemetry] = useState<TelemetryStats | null>(null)
   const [role, setRoleState] = useState<Role>('student')
   const [tab, setTab] = useState<Tab>('home')
   const [stack, setStack] = useState<Route[]>([])
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [subjects, setSubjects] = useState<Subject[]>(SUBJECTS)
+  const [ledgerByCourse, setLedgerByCourse] = useState<Record<string, LedgerRow[]>>({})
   const [notices, setNotices] = useState<Notice[]>(NOTICES)
   const [sessions, setSessions] = useState<Session[]>(SESSIONS)
   const [audit, setAudit] = useState<AuditRow[]>(AUDIT)
@@ -21,7 +50,8 @@ function useApp_() {
   const [staff, setStaff] = useState<Staff[]>(STAFF)
   const [students, setStudents] = useState<Student[]>(STUDENTS)
   const [sound, setSound] = useState(true)
-  const [prefs, setPrefs] = useState({ notices: true, exams: true, attendance: true, cr: false, email: false })
+  const [prefs, setPrefsState] = useState({ notices: true, exams: true, attendance: true, cr: true, email: false })
+  const [hydrating, setHydrating] = useState(() => Boolean(getStoredToken()))
   const id = useRef(0)
   const ctx = useRef<AudioContext | null>(null)
 
@@ -39,19 +69,240 @@ function useApp_() {
   const toast = useCallback((msg: string, tone: Toast['tone'] = 'ok') => {
     const t = { id: ++id.current, msg, tone }
     setToasts((x) => [...x.slice(-1), t])
-    setTimeout(() => setToasts((x) => x.filter((y) => y.id !== t.id)), 2800)
+    setTimeout(() => setToasts((x) => x.filter((y) => y.id !== t.id)), 3200)
   }, [])
 
   const log = useCallback((type: string, target: string, actor?: string) => {
-    setAudit((a) => [{ id: 'a' + Date.now() + Math.random(), actor: actor ?? AUDIT_ACTOR[role], type, target, time: NOW_LABEL.replace(/^\w+ /, '').replace(' 2026', '').replace(' ,', ' ,') }, ...a])
-  }, [role])
+    setAudit((a) => [{ id: 'a' + Date.now() + Math.random(), actor: actor ?? user?.rollNumber ?? AUDIT_ACTOR[role], type, target, time: NOW_LABEL.replace(/^\w+ /, '').replace(' 2026', '').replace(' ,', ' ,') }, ...a])
+  }, [role, user])
 
-  const setRole = (r: Role) => { setRoleState(r); setTab('home'); setStack([]) }
+  const refreshPortalData = useCallback(async (activeRole: Role) => {
+    const [dashRes, noticesRes, sessRes] = await Promise.allSettled([
+      apiFetch<{ subjects: Subject[]; ledgerByCourse: Record<string, LedgerRow[]> }>('/api/dashboard'),
+      apiFetch<{ notices: Notice[] }>('/api/notices'),
+      apiFetch<{ sessions: Session[]; students: Student[] }>('/api/sessions'),
+    ])
+
+    if (dashRes.status === 'fulfilled' && dashRes.value.subjects?.length) {
+      setSubjects(dashRes.value.subjects)
+      setLedgerByCourse(dashRes.value.ledgerByCourse || {})
+    }
+    if (noticesRes.status === 'fulfilled') {
+      setNotices(noticesRes.value.notices)
+      syncNoticeNotifications(noticesRes.value.notices, prefs.notices, (alertMsg) => {
+        toast(alertMsg, 'info')
+      })
+    }
+    if (sessRes.status === 'fulfilled') {
+      if (sessRes.value.sessions?.length) setSessions(sessRes.value.sessions)
+      if (sessRes.value.students?.length) setStudents(sessRes.value.students)
+    }
+
+    if (activeRole === 'admin') {
+      try {
+        const adminRes = await apiFetch<{ students: Student[]; staff: Staff[]; corrections: Correction[]; audit: AuditRow[] }>('/api/admin')
+        if (adminRes.students?.length) setStudents(adminRes.students)
+        if (adminRes.staff?.length) setStaff(adminRes.staff)
+        if (adminRes.corrections) setCorrections(adminRes.corrections)
+        if (adminRes.audit) setAudit(adminRes.audit)
+      } catch {
+        // non-fatal
+      }
+    }
+  }, [prefs.notices, toast])
+
+  // Restore persisted authenticated session on boot
+  useEffect(() => {
+    const token = getStoredToken()
+    if (!token) {
+      setHydrating(false)
+      return
+    }
+    apiFetch<{ user: UserProfile; telemetry: TelemetryStats }>('/api/me')
+      .then(async ({ user: u, telemetry: tel }) => {
+        setUser(u)
+        setTelemetry(tel)
+        setEmail(u.email)
+        setRoleState(u.role)
+        if (u.prefs) setPrefsState((p) => ({ ...p, ...u.prefs }))
+        setPhase('app')
+        initDeviceNotifications((t, b) => toast(`${t}: ${b}`, 'info'))
+        await refreshPortalData(u.role)
+      })
+      .catch(() => {
+        setStoredToken(null)
+      })
+      .finally(() => setHydrating(false))
+  }, [refreshPortalData, toast])
+
+  // Live 30s notice polling for instant phone alerts when a CR uploads a notice
+  useEffect(() => {
+    if (phase !== 'app' || !getStoredToken()) return
+    const timer = setInterval(async () => {
+      try {
+        const res = await apiFetch<{ notices: Notice[] }>('/api/notices')
+        setNotices(res.notices)
+        await syncNoticeNotifications(res.notices, prefs.notices, (alertMsg) => {
+          tick(740)
+          toast(alertMsg, 'info')
+        })
+      } catch {
+        // offline or transient error
+      }
+    }, 30000)
+    return () => clearInterval(timer)
+  }, [phase, prefs.notices, tick, toast])
+
+  const requestOtp = async (targetEmail: string) => {
+    const res = await apiFetch<{ ok: boolean; email: string; message: string; devPreviewCode?: string }>('/api/auth/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email: targetEmail }),
+    })
+    setEmail(res.email)
+    setOtpNote(res.message)
+    setDevOtpPreview(res.devPreviewCode ?? null)
+    return res
+  }
+
+  const verifyOtp = async (targetEmail: string, code: string) => {
+    const res = await apiFetch<{ ok: boolean; token: string; user: UserProfile; telemetry: TelemetryStats }>('/api/auth/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email: targetEmail, code }),
+    })
+    setStoredToken(res.token)
+    setUser(res.user)
+    setTelemetry(res.telemetry)
+    setRoleState(res.user.role)
+    setDevOtpPreview(null)
+    if (res.user.prefs) setPrefsState((p) => ({ ...p, ...res.user.prefs }))
+    setPhase('app')
+    initDeviceNotifications((t, b) => toast(`${t}: ${b}`, 'info'))
+    await refreshPortalData(res.user.role)
+    toast(`Signed in as ${res.user.name}`)
+    return res.user
+  }
+
+  const publishNotice = async (payload: { title: string; body: string; category: string; target: string; eventAt?: string | null }) => {
+    const res = await apiFetch<{ ok: boolean; notice: Notice; pushSent?: number }>('/api/notices', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    setNotices((prev) => [res.notice, ...prev])
+    await syncNoticeNotifications([res.notice, ...notices], prefs.notices)
+    log('NOTICE', `${res.notice.authorRole} notice: ${res.notice.title}`)
+    toast(`Notice published to ${res.notice.target}`)
+  }
+
+  const editNotice = async (payload: { id: string; title: string; body: string; category: string; target: string; eventAt?: string | null }) => {
+    await apiFetch('/api/notices', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+    setNotices((prev) => prev.map((n) => (n.id === payload.id ? { ...n, ...payload, category: payload.category as Notice['category'] } : n)))
+    toast('Notice updated')
+  }
+
+  const removeNotice = async (n: Notice) => {
+    await apiFetch(`/api/notices?id=${encodeURIComponent(n.id)}`, { method: 'DELETE' })
+    setNotices((prev) => prev.filter((x) => x.id !== n.id))
+    log('NOTICE', `Deleted: ${n.title}`)
+    toast('Notice deleted', 'info')
+  }
+
+  const setPrefs = (updater: React.SetStateAction<typeof prefs>) => {
+    setPrefsState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater
+      if (getStoredToken()) {
+        apiFetch('/api/me', { method: 'PATCH', body: JSON.stringify({ prefs: next }) }).catch(() => {})
+      }
+      return next
+    })
+  }
+
+  const setRole = (r: Role) => {
+    setRoleState(r)
+    setTab('home')
+    setStack([])
+    if (getStoredToken() && r === 'admin') {
+      refreshPortalData('admin')
+    }
+  }
   const go = (r: Route) => setStack((s) => [...s, r])
   const back = () => setStack((s) => s.slice(0, -1))
-  const signOut = () => { setPhase('splash'); setStack([]); setTab('home'); setRoleState('student'); setEmail('') }
+  const signOut = () => {
+    setStoredToken(null)
+    setUser(null)
+    setPhase('splash')
+    setStack([])
+    setTab('home')
+    setRoleState('student')
+    setEmail('')
+    setDevOtpPreview(null)
+  }
 
-  return { phase, setPhase, email, setEmail, role, setRole, tab, setTab, stack, go, back, toasts, toast, notices, setNotices, sessions, setSessions, audit, log, corrections, setCorrections, staff, setStaff, students, setStudents, sound, setSound, prefs, setPrefs, tick, signOut }
+  const activeMe = user
+    ? {
+        name: user.name,
+        first: user.name.split(' ')[0] || user.name,
+        roll: user.rollNumber,
+        email: user.email,
+        branch: user.branchCode === '12' ? 'ECE' : user.branchCode === '13' ? 'CSE AI&DS' : user.branchCode === '14' ? 'VLSI' : user.branchName === 'Academic Office' ? 'Academic Office' : 'CSE',
+        sem: user.semester || 'IV',
+        section: user.section || 'Section A',
+      }
+    : role === 'lecturer'
+      ? ME.lecturer
+      : role === 'admin'
+        ? ME.admin
+        : ME.student
+
+  return {
+    phase,
+    setPhase,
+    hydrating,
+    email,
+    setEmail,
+    devOtpPreview,
+    otpNote,
+    user,
+    activeMe,
+    telemetry,
+    role,
+    setRole,
+    tab,
+    setTab,
+    stack,
+    go,
+    back,
+    toasts,
+    toast,
+    subjects,
+    ledgerByCourse,
+    notices,
+    setNotices,
+    publishNotice,
+    editNotice,
+    removeNotice,
+    sessions,
+    setSessions,
+    audit,
+    log,
+    corrections,
+    setCorrections,
+    staff,
+    setStaff,
+    students,
+    setStudents,
+    sound,
+    setSound,
+    prefs,
+    setPrefs,
+    tick,
+    signOut,
+    requestOtp,
+    verifyOtp,
+    refreshPortalData,
+  }
 }
 
 const Ctx = createContext<ReturnType<typeof useApp_> | null>(null)

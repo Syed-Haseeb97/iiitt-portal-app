@@ -1,0 +1,359 @@
+import { neon } from '@neondatabase/serverless';
+
+export function getSql() {
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error('DATABASE_URL environment variable is not configured');
+  }
+  return neon(url);
+}
+
+let schemaReadyPromise: Promise<void> | null = null;
+
+export async function ensureSchema(): Promise<void> {
+  if (!schemaReadyPromise) {
+    schemaReadyPromise = runMigrationsAndSeed().catch((err) => {
+      schemaReadyPromise = null;
+      throw err;
+    });
+  }
+  return schemaReadyPromise;
+}
+
+async function runMigrationsAndSeed() {
+  const sql = getSql();
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      roll_number TEXT NOT NULL UNIQUE,
+      role TEXT NOT NULL CHECK (role IN ('student', 'cr', 'lecturer', 'admin')),
+      branch_code TEXT NOT NULL DEFAULT '11',
+      branch_name TEXT NOT NULL DEFAULT 'Computer Science & Engineering',
+      semester TEXT NOT NULL DEFAULT 'IV',
+      section TEXT NOT NULL DEFAULT 'Section A',
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      prefs JSONB NOT NULL DEFAULT '{"notices":true,"exams":true,"attendance":true,"cr":true,"email":false}'::jsonb,
+      last_seen_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS otp_tokens (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_otp_tokens_email ON otp_tokens (email, created_at DESC)`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS push_tokens (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token TEXT NOT NULL UNIQUE,
+      platform TEXT NOT NULL CHECK (platform IN ('android', 'ios', 'web')),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS courses (
+      code TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      branch_code TEXT NOT NULL,
+      semester TEXT NOT NULL DEFAULT 'IV',
+      faculty_name TEXT NOT NULL,
+      faculty_email TEXT NOT NULL,
+      credits INTEGER NOT NULL DEFAULT 3,
+      slot_letter TEXT NOT NULL
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      course_code TEXT NOT NULL,
+      course_name TEXT NOT NULL,
+      batch TEXT NOT NULL,
+      session_date TEXT NOT NULL,
+      time_slot TEXT NOT NULL,
+      room TEXT NOT NULL,
+      topic TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL CHECK (status IN ('scheduled', 'completed', 'cancelled')) DEFAULT 'scheduled',
+      cancel_reason TEXT,
+      present_count INTEGER,
+      total_count INTEGER,
+      lecturer_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS attendance_records (
+      id TEXT PRIMARY KEY,
+      session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,
+      student_roll TEXT NOT NULL,
+      student_name TEXT NOT NULL,
+      course_code TEXT NOT NULL,
+      session_date TEXT NOT NULL,
+      time_slot TEXT NOT NULL DEFAULT '09:00',
+      topic TEXT NOT NULL DEFAULT 'Regular lecture',
+      mark TEXT NOT NULL CHECK (mark IN ('present', 'absent', 'cancelled')),
+      marked_by TEXT,
+      marked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (session_id, student_roll)
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_att_student_course ON attendance_records (student_roll, course_code)`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS attendance_corrections (
+      id TEXT PRIMARY KEY,
+      attendance_id TEXT,
+      student_roll TEXT NOT NULL,
+      student_name TEXT NOT NULL,
+      course_code TEXT NOT NULL,
+      session_date TEXT NOT NULL,
+      from_mark TEXT NOT NULL CHECK (from_mark IN ('Present', 'Absent')),
+      to_mark TEXT NOT NULL CHECK (to_mark IN ('Present', 'Absent')),
+      reason TEXT NOT NULL,
+      requested_by TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('pending', 'approved', 'adjusted', 'rejected')) DEFAULT 'pending',
+      reviewed_by TEXT,
+      reviewed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS notices (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      category TEXT NOT NULL CHECK (category IN ('Academic', 'Exam', 'CR Updates')),
+      target_branch TEXT NOT NULL DEFAULT 'All Branches',
+      author_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      author_name TEXT NOT NULL,
+      author_role TEXT NOT NULL CHECK (author_role IN ('Admin', 'Lecturer', 'CR')),
+      owner_role TEXT NOT NULL CHECK (owner_role IN ('admin', 'lecturer', 'cr')),
+      event_at TIMESTAMPTZ,
+      notified_instant_at TIMESTAMPTZ,
+      notified_24h_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_notices_event ON notices (event_at, notified_24h_at)`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS audit_events (
+      id TEXT PRIMARY KEY,
+      actor TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      target TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS telemetry_daily_log (
+      day_date TEXT PRIMARY KEY,
+      sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  const existingUsers = await sql`SELECT COUNT(*)::int AS cnt FROM users`;
+  if ((existingUsers[0]?.cnt ?? 0) === 0) {
+    await seedInitialData(sql);
+  }
+}
+
+async function seedInitialData(sql: ReturnType<typeof getSql>) {
+  // Seed Students (including CRs 241120 and 261161), Lecturers, and Admins
+  const studentNames = [
+    'Ananya Krishnan', 'Aditya Raman', 'Akshay Pillai', 'Bhavana Reddy', 'Deepak Sundaram',
+    'Divya Lakshmanan', 'Farhan Sheikh', 'Gokul Raj', 'Harini Subramanian', 'Ishaan Gupta',
+    'Janani Murugan', 'Karthik Narayanan', 'Keerthana Balu', 'Lokesh Varma', 'Madhumita Das',
+    'Naveen Kumar', 'Nithya Shree', 'Omkar Patil', 'Pooja Venkat', 'Pranav Iyer',
+    'Rahul Menon', 'Rithika Anand', 'Sanjay Prakash', 'Shruthi Mohan', 'Tarun Chandran',
+    'Uma Maheswari', 'Vignesh Babu', 'Vishal Thomas', 'Yamini Selvam', 'Zaid Ahmed',
+  ];
+
+  for (let i = 0; i < studentNames.length; i++) {
+    const roll = String(241101 + i);
+    const email = `${roll}@iiitt.ac.in`;
+    const role = roll === '241120' ? 'cr' : 'student';
+    await sql`
+      INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section)
+      VALUES (${`u-${roll}`}, ${email}, ${studentNames[i]}, ${roll}, ${role}, '11', 'Computer Science & Engineering', 'IV', 'Section A')
+      ON CONFLICT (email) DO NOTHING
+    `;
+  }
+
+  // Designated first-year CR from existing IIITT portal (261161)
+  await sql`
+    INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section)
+    VALUES ('u-261161', '261161@iiitt.ac.in', 'Syed Haseeb (CR)', '261161', 'cr', '11', 'Computer Science & Engineering', 'I', 'Section A')
+    ON CONFLICT (email) DO NOTHING
+  `;
+
+  const staffSeed = [
+    ['u-fac-0417', 'venkatesan@iiitt.ac.in', 'Dr. R. Venkatesan', 'FAC-0417', 'lecturer', '11', 'CSE', 'Associate Professor', true],
+    ['u-fac-0392', 'lakshmi@iiitt.ac.in', 'Dr. S. Lakshmi', 'FAC-0392', 'lecturer', '11', 'CSE', 'Assistant Professor', true],
+    ['u-fac-0455', 'karthikeyan@iiitt.ac.in', 'Dr. M. Karthikeyan', 'FAC-0455', 'lecturer', '11', 'CSE', 'Associate Professor', true],
+    ['u-fac-0301', 'anitha@iiitt.ac.in', 'Dr. P. Anitha', 'FAC-0301', 'lecturer', '00', 'Mathematics', 'Assistant Professor', true],
+    ['u-fac-0288', 'subramanian@iiitt.ac.in', 'Dr. K. Subramanian', 'FAC-0288', 'lecturer', '11', 'CSE', 'Professor', false],
+    ['u-fac-0340', 'rajeshwari@iiitt.ac.in', 'Prof. N. Rajeshwari', 'FAC-0340', 'lecturer', '00', 'Humanities', 'Lecturer', true],
+    ['u-adm-0102', 'meera.iyer@iiitt.ac.in', 'Meera Iyer', 'ADM-0102', 'admin', '00', 'Academic Office', 'Registrar Office', true],
+    ['u-adm-0117', 'suresh.babu@iiitt.ac.in', 'Suresh Babu', 'ADM-0117', 'admin', '00', 'Examination Cell', 'Controller Office', true],
+  ] as const;
+
+  for (const [id, email, name, roll, role, bCode, bName, sec, active] of staffSeed) {
+    await sql`
+      INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section, active)
+      VALUES (${id}, ${email}, ${name}, ${roll}, ${role}, ${bCode}, ${bName}, '', ${sec}, ${active})
+      ON CONFLICT (email) DO NOTHING
+    `;
+  }
+
+  const courseSeed = [
+    ['CS204', 'Operating Systems', '11', 'IV', 'Dr. R. Venkatesan', 'venkatesan@iiitt.ac.in', 4, 'A'],
+    ['CS206', 'Database Management Systems', '11', 'IV', 'Dr. S. Lakshmi', 'lakshmi@iiitt.ac.in', 4, 'B'],
+    ['CS208', 'Design & Analysis of Algorithms', '11', 'IV', 'Dr. M. Karthikeyan', 'karthikeyan@iiitt.ac.in', 4, 'C'],
+    ['CS210', 'Computer Networks', '11', 'IV', 'Dr. K. Subramanian', 'subramanian@iiitt.ac.in', 3, 'D'],
+    ['MA202', 'Probability & Statistics', '11', 'IV', 'Dr. P. Anitha', 'anitha@iiitt.ac.in', 3, 'E'],
+    ['HS201', 'Professional Communication', '11', 'IV', 'Prof. N. Rajeshwari', 'rajeshwari@iiitt.ac.in', 2, 'F'],
+  ] as const;
+
+  for (const [code, name, bCode, sem, fName, fEmail, credits, slot] of courseSeed) {
+    await sql`
+      INSERT INTO courses (code, name, branch_code, semester, faculty_name, faculty_email, credits, slot_letter)
+      VALUES (${code}, ${name}, ${bCode}, ${sem}, ${fName}, ${fEmail}, ${credits}, ${slot})
+      ON CONFLICT (code) DO NOTHING
+    `;
+  }
+
+  const sessionSeed = [
+    ['s1', 'CS204', 'Operating Systems', 'CSE, SEM IV', 'Thu 12 Mar', '11:10 – 12:05', 'LH-204', 'Deadlock avoidance', 'scheduled', null, null, null, 'u-fac-0417'],
+    ['s2', 'CS308', 'Compiler Design', 'CSE, SEM VI', 'Fri 13 Mar', '09:00 – 09:55', 'LH-301', 'DFA minimisation', 'scheduled', null, null, null, 'u-fac-0417'],
+    ['s3', 'CS252', 'Systems Programming Lab', 'CSE, SEM IV', 'Fri 13 Mar', '14:00 – 16:50', 'SysLab-1', 'Shell scripting', 'scheduled', null, null, null, 'u-fac-0417'],
+    ['s4', 'CS204', 'Operating Systems', 'CSE, SEM IV', 'Wed 11 Mar', '11:10 – 12:05', 'LH-204', 'Banker’s algorithm', 'completed', null, 28, 30, 'u-fac-0417'],
+    ['s5', 'CS308', 'Compiler Design', 'CSE, SEM VI', 'Tue 10 Mar', '09:00 – 09:55', 'LH-301', 'Lexical analysis', 'completed', null, 24, 30, 'u-fac-0417'],
+    ['s6', 'CS204', 'Operating Systems', 'CSE, SEM IV', 'Tue 10 Mar', '10:00 – 10:55', 'LH-204', 'Memory management', 'cancelled', 'Faculty on official duty', null, null, 'u-fac-0417'],
+  ] as const;
+
+  for (const [id, code, name, batch, date, time, room, topic, status, reason, present, total, lid] of sessionSeed) {
+    await sql`
+      INSERT INTO sessions (id, course_code, course_name, batch, session_date, time_slot, room, topic, status, cancel_reason, present_count, total_count, lecturer_id)
+      VALUES (${id}, ${code}, ${name}, ${batch}, ${date}, ${time}, ${room}, ${topic}, ${status}, ${reason}, ${present}, ${total}, ${lid})
+      ON CONFLICT (id) DO NOTHING
+    `;
+  }
+
+  // Seed initial historical attendance records so 75% math reflects real SQL rows
+  const courseStats: Array<[string, number, number, string[]]> = [
+    ['CS204', 31, 38, ['Deadlock detection', 'Banker’s algorithm', 'Paging basics', 'Page replacement (LRU)', 'Segmentation', 'Virtual memory', 'File systems', 'Disk scheduling']],
+    ['CS206', 27, 36, ['Normalisation: 3NF', 'BCNF decomposition', 'Transactions & ACID', 'Concurrency control', 'Two-phase locking', 'Query optimisation', 'B+ trees', 'Hashing indexes']],
+    ['CS208', 24, 34, ['Divide & conquer', 'Master theorem', 'Greedy: Huffman', 'DP: knapsack', 'DP: LCS', 'Graph traversals', 'Shortest paths', 'MST: Kruskal & Prim']],
+    ['CS210', 22, 29, ['IPv4 addressing', 'Subnetting', 'Routing: RIP & OSPF', 'TCP handshake', 'Congestion control', 'UDP & sockets', 'DNS resolution', 'HTTP/2 overview']],
+    ['MA202', 28, 34, ['Random variables', 'Expectation', 'Binomial distribution', 'Poisson process', 'Normal distribution', 'Central limit theorem', 'Sampling', 'Hypothesis tests']],
+    ['HS201', 15, 16, ['Technical reports', 'Résumé writing', 'Group discussion', 'Presentation skills', 'Email etiquette', 'Active listening', 'Mock interviews', 'Peer review']],
+  ];
+
+  const dates = ['11 Mar', '10 Mar', '09 Mar', '07 Mar', '06 Mar', '05 Mar', '04 Mar', '03 Mar'];
+  const times = ['09:00', '10:00', '11:10', '12:10', '14:00'];
+
+  // Seed detailed records for Ananya (241101) and Syed Haseeb (261161) so they see real attendance on login
+  for (const studentRoll of ['241101', '261161', '241120']) {
+    const sName = studentRoll === '261161' ? 'Syed Haseeb (CR)' : studentRoll === '241120' ? 'Pranav Iyer' : 'Ananya Krishnan';
+    for (const [code, attended, total, topics] of courseStats) {
+      const missed = total - attended;
+      for (let i = 0; i < total; i++) {
+        const mark = i < missed ? 'absent' : 'present';
+        const dLabel = dates[i % dates.length];
+        const tSlot = times[i % times.length];
+        const topic = topics[i % topics.length];
+        await sql`
+          INSERT INTO attendance_records (id, session_id, student_roll, student_name, course_code, session_date, time_slot, topic, mark, marked_by)
+          VALUES (${`seed-${studentRoll}-${code}-${i}`}, null, ${studentRoll}, ${sName}, ${code}, ${dLabel}, ${tSlot}, ${topic}, ${mark}, 'FAC-0417')
+          ON CONFLICT DO NOTHING
+        `;
+      }
+    }
+  }
+
+  // Seed notices (with upcoming event_at timestamps for 24h prior notifications)
+  const tomorrow = new Date(Date.now() + 26 * 3600 * 1000).toISOString();
+  const inThreeDays = new Date(Date.now() + 72 * 3600 * 1000).toISOString();
+
+  const noticeSeed = [
+    ['n1', 'End-semester exam timetable released', 'The end-semester examination schedule for the even semester 2025–26 is now live on the academic office board. Exams commence on 28 April. Students with attendance shortage will not be issued hall tickets without condonation approval.', 'Exam', 'All Branches', 'u-adm-0102', 'Examination Cell', 'Admin', 'admin', inThreeDays],
+    ['n2', 'CS204 quiz scheduled tomorrow', 'The quiz on deadlocks and memory management will be held during the first ten minutes of the 09:00 slot. Syllabus: units 3 and 4.', 'Academic', 'CSE, SEM IV', 'u-fac-0417', 'Dr. R. Venkatesan', 'Lecturer', 'lecturer', tomorrow],
+    ['n3', 'DBMS lab record submission', 'Submit the complete lab record with the signed index page to the DB Lab 2 coordinator. Late submissions lose 2 internal marks per day.', 'Academic', 'CSE, SEM IV', 'u-fac-0392', 'Dr. S. Lakshmi', 'Lecturer', 'lecturer', inThreeDays],
+    ['n4', 'Class photo & farewell fund', 'We are collecting ₹150 per head for the batch photo and the seniors’ farewell. Please pay to the class treasury before Saturday.', 'CR Updates', 'CSE, SEM IV', 'u-241120', 'Pranav Iyer (CR)', 'CR', 'cr', tomorrow],
+    ['n5', 'Attendance condonation window open', 'Students with an aggregate below 75% may apply for condonation through the academic office. Medical certificates must accompany every application.', 'Academic', 'All Branches', 'u-adm-0102', 'Academic Office', 'Admin', 'admin', null],
+  ] as const;
+
+  for (const [id, title, body, category, target, authorId, authorName, authorRole, ownerRole, eventAt] of noticeSeed) {
+    await sql`
+      INSERT INTO notices (id, title, body, category, target_branch, author_id, author_name, author_role, owner_role, event_at, notified_instant_at)
+      VALUES (${id}, ${title}, ${body}, ${category}, ${target}, ${authorId}, ${authorName}, ${authorRole}, ${ownerRole}, ${eventAt}, NOW())
+      ON CONFLICT (id) DO NOTHING
+    `;
+  }
+
+  const corrSeed = [
+    ['c1', '241107', 'Farhan Sheikh', 'CS206', '09 Mar', 'Absent', 'Present', 'Marked absent while presenting at the inter-college hackathon briefing; faculty confirmed attendance.', 'Dr. S. Lakshmi'],
+    ['c2', '241115', 'Naveen Kumar', 'CS208', '06 Mar', 'Absent', 'Present', 'Roll call was submitted before late arrival. Student was seated by 10:05.', 'Dr. M. Karthikeyan'],
+    ['c3', '241122', 'Rithika Anand', 'CS204', '05 Mar', 'Present', 'Absent', 'Proxy attendance reported by CR; verified against lab CCTV.', 'Dr. R. Venkatesan'],
+  ] as const;
+
+  for (const [id, roll, name, code, date, fromM, toM, reason, by] of corrSeed) {
+    await sql`
+      INSERT INTO attendance_corrections (id, student_roll, student_name, course_code, session_date, from_mark, to_mark, reason, requested_by)
+      VALUES (${id}, ${roll}, ${name}, ${code}, ${date}, ${fromM}, ${toM}, ${reason}, ${by})
+      ON CONFLICT (id) DO NOTHING
+    `;
+  }
+
+  const auditSeed = [
+    ['a1', 'ADM-0102', 'IMPORT', 'Student roster, 2024 batch (30 rows)'],
+    ['a2', 'FAC-0417', 'ATTENDANCE', 'CS204, 11 Mar, 28/30 present'],
+    ['a3', 'FAC-0455', 'SESSION', 'CS208, 10 Mar session cancelled'],
+    ['a4', '241120', 'NOTICE', 'CR notice, Class photo & farewell fund'],
+  ] as const;
+
+  for (const [id, actor, type, target] of auditSeed) {
+    await sql`
+      INSERT INTO audit_events (id, actor, event_type, target)
+      VALUES (${id}, ${actor}, ${type}, ${target})
+      ON CONFLICT (id) DO NOTHING
+    `;
+  }
+}
+
+export async function getTelemetryStats(sql: ReturnType<typeof getSql>) {
+  const [counts] = await sql`
+    SELECT
+      COUNT(*) FILTER (WHERE active = TRUE)::int AS total_members,
+      COUNT(*) FILTER (WHERE active = TRUE AND role IN ('student', 'cr'))::int AS total_students,
+      COUNT(*) FILTER (WHERE last_seen_at >= date_trunc('day', NOW()))::int AS dau_count,
+      COUNT(*) FILTER (WHERE last_seen_at >= NOW() - INTERVAL '15 minutes')::int AS active_now_count,
+      COUNT(*) FILTER (WHERE last_seen_at >= NOW() - INTERVAL '7 days')::int AS active_7d_count
+    FROM users
+  `;
+  return {
+    totalMembers: Number(counts?.total_members ?? 0),
+    totalStudents: Number(counts?.total_students ?? 0),
+    dauCount: Number(counts?.dau_count ?? 0),
+    activeNowCount: Number(counts?.active_now_count ?? 0),
+    active7dCount: Number(counts?.active_7d_count ?? 0),
+  };
+}

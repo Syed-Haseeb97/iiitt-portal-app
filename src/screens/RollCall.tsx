@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { STUDENTS } from '../data'
+import { apiFetch } from '../lib/api'
 import { useApp } from '../store'
 import { Button, EmptyState, Eyebrow, Icon, Modal, SearchBar, cn } from '../ui'
 
 type Mark = 'P' | 'A' | null
 
 export function RollCall({ sessionId }: { sessionId: string }) {
-  const { sessions, setSessions, back, toast, log, tick } = useApp()
+  const { sessions, setSessions, students, back, toast, log, tick } = useApp()
   const session = sessions.find((s) => s.id === sessionId)!
   const [marks, setMarks] = useState<Record<string, Mark>>({})
   const [q, setQ] = useState('')
@@ -14,21 +14,34 @@ export function RollCall({ sessionId }: { sessionId: string }) {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
-  const p = STUDENTS.filter((s) => marks[s.roll] === 'P').length
-  const a = STUDENTS.filter((s) => marks[s.roll] === 'A').length
-  const un = STUDENTS.length - p - a
-  const list = STUDENTS.filter((s) => (s.name + s.roll).toLowerCase().includes(q.toLowerCase()))
+  const p = students.filter((s) => marks[s.roll] === 'P').length
+  const a = students.filter((s) => marks[s.roll] === 'A').length
+  const un = students.length - p - a
+  const list = students.filter((s) => (s.name + s.roll).toLowerCase().includes(q.toLowerCase()))
   const set = (roll: string, m: 'P' | 'A') => { tick(m === 'P' ? 600 : 400); setMarks((x) => ({ ...x, [roll]: x[roll] === m ? null : m })) }
 
-  const submit = () => {
-    setConfirm(false); setSaving(true)
-    setTimeout(() => {
-      setSaving(false); setSaved(true)
-      setSessions((x) => x.map((s) => (s.id === sessionId ? { ...s, status: 'completed', present: p, total: STUDENTS.length } : s)))
-      log('ATTENDANCE', `${session.code}, ${session.date.slice(4)}, ${p}/${STUDENTS.length} present`)
+  const submit = async () => {
+    setConfirm(false)
+    setSaving(true)
+    const cleanMarks: Record<string, 'P' | 'A'> = {}
+    for (const s of students) {
+      cleanMarks[s.roll] = marks[s.roll] === 'P' ? 'P' : 'A'
+    }
+    try {
+      await apiFetch('/api/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'rollcall', sessionId, marks: cleanMarks }),
+      })
+      setSaving(false)
+      setSaved(true)
+      setSessions((x) => x.map((s) => (s.id === sessionId ? { ...s, status: 'completed', present: p, total: students.length } : s)))
+      log('ATTENDANCE', `${session.code}, ${session.date}, ${p}/${students.length} present`)
       toast(`Attendance saved for ${session.code}`)
       setTimeout(back, 900)
-    }, 800)
+    } catch (e: unknown) {
+      setSaving(false)
+      toast(e instanceof Error ? e.message : 'Failed to submit attendance', 'warn')
+    }
   }
 
   return (
@@ -45,7 +58,7 @@ export function RollCall({ sessionId }: { sessionId: string }) {
         </div>
         <div className="mt-3 flex items-center gap-2">
           <div className="min-w-0 flex-1"><SearchBar value={q} onChange={setQ} placeholder="Find student" /></div>
-          <Button variant="ghost" size="sm" aria-label="Mark all present" onClick={() => { tick(620); setMarks(Object.fromEntries(STUDENTS.map((s) => [s.roll, 'P']))) }} className="shrink-0 !px-3"><Icon name="check" size={16} /> All present</Button>
+          <Button variant="ghost" size="sm" aria-label="Mark all present" onClick={() => { tick(620); setMarks(Object.fromEntries(students.map((s) => [s.roll, 'P']))) }} className="shrink-0 !px-3"><Icon name="check" size={16} /> All present</Button>
         </div>
       </header>
 
@@ -76,7 +89,7 @@ export function RollCall({ sessionId }: { sessionId: string }) {
       </div>
 
       {confirm && (
-        <Modal title={<>Submit <span className="italic">attendance?</span></>} body={`${session.code}, ${p} present, ${a} absent out of ${STUDENTS.length} students (${Math.round((p / STUDENTS.length) * 100)}%). Students will see this immediately.`} onClose={() => setConfirm(false)}>
+        <Modal title={<>Submit <span className="italic">attendance?</span></>} body={`${session.code}, ${p} present, ${a} absent out of ${students.length} students (${Math.round((p / Math.max(1, students.length)) * 100)}%). Students will see this immediately.`} onClose={() => setConfirm(false)}>
           {(close) => (<><Button onClick={() => { close(); setTimeout(submit, 200) }}>Confirm &amp; submit</Button><Button variant="ghost" onClick={close}>Review again</Button></>)}
         </Modal>
       )}

@@ -1,33 +1,37 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import 'tailwindcss';
 
 @theme {
-  --color-outer: #000000;
-  --color-paper: #0a0a0a;
-  --color-card: #141414;
-  --color-sunk: #1c1c1c;
-  --color-hair: #262626;
-  --color-ink: #f5f5f5;
-  --color-ink-inv: #0a0a0a;
-  --color-graphite: #8a8a8a;
-  --color-accent: #facc15;
-  --color-accent-ink: #000000;
-  --color-accent-bg: #1c1c1c;
-  --color-safe: #22c55e;
-  --color-safe-bg: #1c1c1c;
-  --color-warn: #eab308;
-  --color-warn-bg: #1c1c1c;
-  --color-risk: #ef4444;
-  --color-risk-bg: #1c1c1c;
-  --font-serif: 'Inter', system-ui, sans-serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --color-outer: #ebe7de;
+  --color-paper: #f5f3ee;
+  --color-card: #ffffff;
+  --color-sunk: #eae6dc;
+  --color-hair: #c8c2b5;
+  --color-ink: #16181d;
+  --color-ink-inv: #f5f3ee;
+  --color-graphite: #5f626a;
+  --color-accent: #1d6b52;
+  --color-accent-ink: #f5f3ee;
+  --color-accent-bg: #e3efe8;
+  --color-safe: #1d6b52;
+  --color-safe-bg: #e3efe8;
+  --color-warn: #86560d;
+  --color-warn-bg: #f6ecd9;
+  --color-risk: #b53a26;
+  --color-risk-bg: #f8e9e4;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-sans: 'Geist', 'Inter', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
 }
 
 :root {
-  color-scheme: dark;
-  --radius-card: 14px;
+  color-scheme: light;
+  --radius-card: 16px;
   --shadow-card: none;
+}
+
+::selection {
+  background-color: #e3efe8;
+  color: #16181d;
 }
 
 @layer base {
@@ -48,19 +52,12 @@
   select {
     font-size: 16px;
   }
-  h1,
-  h2,
-  h3 {
-    font-weight: 600;
-  }
 }
 
 .font-serif {
-  font-weight: 600;
+  font-family: var(--font-serif);
+  font-weight: 400;
   letter-spacing: -0.02em;
-}
-.font-serif .italic {
-  font-style: normal;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -86,8 +83,9 @@
 .anim-rise { animation: rise 0.3s ease-out both; }
 .skeleton { background: var(--color-sunk); }
 
-/* Plain surface (kept as a class name used across screens). */
-.portal-panel { background: var(--color-card); }
+.portal-panel {
+  background: var(--color-card);
+}
 
 input[type='range'] {
   accent-color: var(--color-accent);

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { LECTURER_COURSES, ME, SLOT_OPTIONS, type Session } from '../data'
+import { LECTURER_COURSES, SLOT_OPTIONS, type Session } from '../data'
+import { apiFetch } from '../lib/api'
 import { useApp } from '../store'
 import { Button, Card, Eyebrow, Field, Header, Icon, Input, Pill, Screen, SectionTitle, Segmented, Select, Sheet, Skeleton, Textarea, EmptyState, cn, useLoading } from '../ui'
 
@@ -9,7 +10,7 @@ const fmtDate = (iso: string) => {
 }
 
 export function LecturerHome() {
-  const { sessions, go } = useApp()
+  const { sessions, activeMe, go } = useApp()
   const loading = useLoading(350, 'lecturer')
   const [view, setView] = useState<'upcoming' | 'recent'>('upcoming')
   const [create, setCreate] = useState(false)
@@ -26,7 +27,7 @@ export function LecturerHome() {
       {loading ? <div className="space-y-4 px-5" aria-busy="true"><Skeleton className="h-28" /><Skeleton className="h-48" /></div> : (
         <div className="space-y-6 px-5 pb-8">
           <section className="portal-panel rounded-[var(--radius-card)] border border-hair p-4">
-            <Eyebrow>{ME.lecturer.name}</Eyebrow>
+            <Eyebrow>{activeMe.name}</Eyebrow>
             <div className="mt-3 flex items-end justify-between gap-3">
               <div><div className="font-mono text-3xl leading-none text-accent">{scheduled}</div><div className="mt-1 text-[12px] text-graphite">Scheduled</div></div>
               <div className="text-right"><div className="font-mono text-xl leading-none">{conducted}</div><div className="mt-1 text-[12px] text-graphite">Sessions held</div></div>
@@ -91,12 +92,30 @@ function CreateSheet({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [topic, setTopic] = useState('')
   const [err, setErr] = useState(false)
   const course = LECTURER_COURSES.find((c) => c.code === code)!
-  const save = (close: () => void) => {
+  const save = async (close: () => void) => {
     if (!room.trim() || !date) return setErr(true)
-    const s: Session = { id: 's' + Date.now(), code, name: course.name, batch: course.batch, date: fmtDate(date), time: slot, room: room.trim(), topic: topic.trim(), status: 'scheduled' }
-    setSessions((x) => [s, ...x])
-    toast(`Session created for ${code}`); log('SESSION', `${code}, ${s.date}, ${slot}`)
-    onCreated(); close()
+    const fmtD = fmtDate(date)
+    try {
+      const res = await apiFetch<{ ok: boolean; id: string }>('/api/sessions', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'create',
+          code,
+          name: course.name,
+          batch: course.batch,
+          date: fmtD,
+          time: slot,
+          room: room.trim(),
+          topic: topic.trim(),
+        }),
+      })
+      const s: Session = { id: res.id, code, name: course.name, batch: course.batch, date: fmtD, time: slot, room: room.trim(), topic: topic.trim(), status: 'scheduled' }
+      setSessions((x) => [s, ...x])
+      toast(`Session created for ${code}`); log('SESSION', `${code}, ${s.date}, ${slot}`)
+      onCreated(); close()
+    } catch (e: unknown) {
+      toast(e instanceof Error ? e.message : 'Failed to create session', 'warn')
+    }
   }
   return (
     <Sheet onClose={onClose} eyebrow="Lecturer" title={<>Create <span className="italic">session</span></>} footer={(close) => <Button size="lg" className="w-full" onClick={() => save(close)}>Create session</Button>}>
@@ -120,7 +139,19 @@ function CancelSheet({ session: s, onClose }: { session: Session; onClose: () =>
     <Sheet onClose={onClose} eyebrow={`${s.code}, ${s.date}, ${s.time}`} title={<>Cancel this <span className="italic">session?</span></>}
       footer={(close) => (
         <div className="flex flex-col gap-2">
-          <Button variant="danger" size="lg" disabled={!reason.trim()} onClick={() => { setSessions((x) => x.map((y) => (y.id === s.id ? { ...y, status: 'cancelled', reason: reason.trim() } : y))); toast(`Session cancelled for ${s.code}`, 'warn'); log('SESSION', `${s.code}, ${s.date} cancelled`); close() }}>Cancel session</Button>
+          <Button variant="danger" size="lg" disabled={!reason.trim()} onClick={async () => {
+            try {
+              await apiFetch('/api/sessions', {
+                method: 'POST',
+                body: JSON.stringify({ action: 'cancel', sessionId: s.id, reason: reason.trim() }),
+              })
+              setSessions((x) => x.map((y) => (y.id === s.id ? { ...y, status: 'cancelled', reason: reason.trim() } : y)))
+              toast(`Session cancelled for ${s.code}`, 'warn'); log('SESSION', `${s.code}, ${s.date} cancelled`)
+              close()
+            } catch (e: unknown) {
+              toast(e instanceof Error ? e.message : 'Cancel failed', 'warn')
+            }
+          }}>Cancel session</Button>
           <Button variant="ghost" size="lg" onClick={close}>Keep session</Button>
         </div>
       )}>
