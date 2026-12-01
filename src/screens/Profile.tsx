@@ -5,7 +5,7 @@ import { Button, Card, Eyebrow, Header, Icon, Modal, Pill, Screen, SectionTitle,
 
 const ROLES: { id: Role; label: string; icon: string; summary: string }[] = [
   { id: 'student', label: 'Student', icon: 'cap', summary: 'Track classes and attendance' },
-  { id: 'cr', label: 'Class representative', icon: 'users', summary: 'Post instant + 24h notices for your class' },
+  { id: 'cr', label: 'Class representative', icon: 'users', summary: 'Post updates for your class' },
   { id: 'lecturer', label: 'Lecturer', icon: 'clipboard', summary: 'Manage sessions and roll call' },
   { id: 'admin', label: 'Admin', icon: 'shield', summary: 'Manage academic records' },
 ]
@@ -22,13 +22,13 @@ export function Profile() {
 
   return (
     <Screen>
-      <Header eyebrow="Account" title="Profile" right={<Pill tone={role === 'cr' ? 'warn' : role === 'admin' ? 'ink' : 'safe'}>{role.toUpperCase()}</Pill>} />
+      <Header eyebrow="Account" title="Profile" />
       <div className="space-y-6 px-5 pb-8">
         <section className="portal-panel overflow-hidden rounded-[var(--radius-card)] border border-hair">
           <div className="flex flex-col items-center px-4 py-5 text-center">
             <div className="mb-3 grid size-14 place-items-center rounded-2xl border border-accent/35 bg-accent-bg font-mono text-[19px] font-medium text-accent">{initials}</div>
-            <h2 className="font-serif text-[26px] leading-tight">{activeMe.name}</h2>
-            <p className="mt-1 break-all font-mono text-[12px] text-graphite">{activeMe.email}</p>
+            <h2 className="font-serif text-[24px] leading-tight">{activeMe.name}</h2>
+            <p className="mt-1 break-all text-[13px] text-graphite">{activeMe.email}</p>
           </div>
           <dl className="grid grid-cols-2 divide-x divide-hair border-t border-hair bg-paper/50">
             <div className="px-4 py-3"><dt><Eyebrow>{isStudent ? 'Roll number' : 'Staff ID'}</Eyebrow></dt><dd className="mt-1 font-mono text-[12px]">{activeMe.roll}</dd></div>
@@ -37,12 +37,12 @@ export function Profile() {
         </section>
 
         {telemetry && (role === 'admin' || role === 'cr') && (
-          <section className="rounded-[var(--radius-card)] border border-hair bg-card p-4">
-            <Eyebrow>Live Portal Telemetry (Discord Synced)</Eyebrow>
+          <section className="portal-panel overflow-hidden rounded-[var(--radius-card)] border border-hair p-4">
+            <Eyebrow>Live telemetry</Eyebrow>
             <dl className="mt-3 grid grid-cols-3 gap-2 tabular-nums">
-              <div><dt className="font-mono text-[10px] uppercase text-graphite">Members</dt><dd className="mt-0.5 font-mono text-[18px] font-semibold">{telemetry.totalMembers}</dd></div>
-              <div><dt className="font-mono text-[10px] uppercase text-graphite">Active Today</dt><dd className="mt-0.5 font-mono text-[18px] font-semibold text-safe">{telemetry.dauCount}</dd></div>
-              <div><dt className="font-mono text-[10px] uppercase text-graphite">Online 15m</dt><dd className="mt-0.5 font-mono text-[18px] font-semibold">{telemetry.activeNowCount}</dd></div>
+              <div><dt className="text-[11px] text-graphite">Members</dt><dd className="mt-0.5 font-mono text-[18px] font-semibold">{telemetry.totalMembers}</dd></div>
+              <div><dt className="text-[11px] text-graphite">Active today</dt><dd className="mt-0.5 font-mono text-[18px] font-semibold text-safe">{telemetry.dauCount}</dd></div>
+              <div><dt className="text-[11px] text-graphite">Online 15m</dt><dd className="mt-0.5 font-mono text-[18px] font-semibold">{telemetry.activeNowCount}</dd></div>
             </dl>
           </section>
         )}
@@ -57,15 +57,15 @@ export function Profile() {
             </div>
             <button type="button" onClick={() => setPrefOpen(true)} className="flex min-h-14 w-full items-center gap-3 text-left hover:bg-card">
               <Icon name="bell" size={19} className="text-accent" />
-              <span className="flex-1 text-[14px] font-medium">Phone &amp; 24h notifications</span>
-              <span className="font-mono text-[11px] text-graphite">{onCount} on</span><Icon name="right" size={15} className="text-graphite" />
+              <span className="flex-1 text-[14px] font-medium">Notifications</span>
+              <span className="text-[11px] text-graphite">{onCount} on</span><Icon name="right" size={15} className="text-graphite" />
             </button>
           </div>
         </section>
 
         {canSwitchPreview && (
           <section>
-            <SectionTitle title="Admin Workspace Switcher" />
+            <SectionTitle title="Prototype" />
             <button type="button" onClick={() => setRoleOpen(true)} className="flex min-h-14 w-full items-center gap-3 rounded-[var(--radius-card)] border border-hair bg-card px-3 text-left hover:border-accent">
               <Icon name="layers" size={19} className="text-accent" />
               <span className="flex-1 text-[14px] font-medium">Preview role</span>
@@ -77,7 +77,7 @@ export function Profile() {
       </div>
 
       {roleOpen && (
-        <Sheet onClose={() => setRoleOpen(false)} eyebrow="Admin Preview" title="Switch workspace">
+        <Sheet onClose={() => setRoleOpen(false)} eyebrow="Prototype" title="Switch workspace">
           <div className="divide-y divide-hair border-y border-hair">
             {ROLES.map((item) => (
               <button key={item.id} type="button" aria-pressed={role === item.id} onClick={() => {
@@ -96,11 +96,11 @@ export function Profile() {
         <Sheet onClose={() => setPrefOpen(false)} eyebrow="Settings" title={<>Notification <span className="italic">preferences</span></>} footer={(close) => <Button size="lg" className="w-full" onClick={() => { toast('Preferences saved'); close() }}>Done</Button>}>
           <Card className="divide-y divide-hair">
             {([
-              ['notices', 'Instant CR & academic notices', 'Phone alert the moment a CR posts'],
-              ['exams', '24-hour prior reminders', 'Alert 24 hours before scheduled events & deadlines'],
-              ['attendance', 'Attendance alerts', 'When a subject drops below 75%'],
-              ['cr', 'CR updates', 'Class representative announcements'],
-              ['email', 'Email digest', 'Summary to your institutional inbox'],
+              ['notices', 'New notices', 'Instant phone alert when a CR posts'],
+              ['exams', '24-hour reminders', 'Alert 24 hours before event deadlines'],
+              ['attendance', 'Attendance alerts', 'When a subject drops below 80%'],
+              ['cr', 'CR updates', 'Messages from your class representative'],
+              ['email', 'Email digest', 'Weekly summary to your institutional inbox'],
             ] as const).map(([k, t, s]) => (
               <div key={k} className="px-4 min-h-[64px] flex items-center gap-3">
                 <div className="flex-1"><div className="text-[15px]">{t}</div><div className="text-[12.5px] text-graphite">{s}</div></div>
@@ -111,7 +111,7 @@ export function Profile() {
         </Sheet>
       )}
       {out && (
-        <Modal title={<>Sign <span className="italic">out?</span></>} body="You will need a new institutional verification code to return. Your attendance records are kept safely by the institute." onClose={() => setOut(false)}>
+        <Modal title={<>Sign <span className="italic">out?</span></>} body="You will need a new verification code to return. Your attendance records are kept safely by the institute." onClose={() => setOut(false)}>
           {(close) => (
             <>
               <Button onClick={() => { close(); setTimeout(signOut, 200) }}>Sign out</Button>

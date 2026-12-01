@@ -83,12 +83,12 @@ function Frame() {
   const [overlay, setOverlay] = useState<HTMLElement | null>(null)
   return (
     <div className="h-dvh sm:min-h-dvh sm:h-auto bg-outer text-ink font-sans flex flex-col items-center justify-start sm:justify-center sm:py-5">
-      <div className="relative w-full sm:w-[390px] flex-1 sm:flex-none min-h-0 sm:h-[844px] bg-paper overflow-hidden flex flex-col sm:rounded-[48px] sm:border sm:border-hair sm:ring-8 sm:ring-black/[0.04]">
+      <div className="relative w-full sm:w-[390px] flex-1 sm:flex-none min-h-0 sm:h-[844px] bg-paper overflow-hidden flex flex-col sm:rounded-[48px] sm:border sm:border-hair sm:ring-8 sm:ring-white/[0.06]">
         <StatusBar />
         <div className="flex-1 min-h-0">
           {hydrating ? (
             <div className="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-              <div className="font-serif text-[32px]">IIITT Portal</div>
+              <div className="font-serif text-[28px]">IIITT Portal</div>
               <div className="font-mono text-[10px] uppercase tracking-widest text-graphite">Restoring session…</div>
             </div>
           ) : (
@@ -100,7 +100,7 @@ function Frame() {
             </>
           )}
         </div>
-        <div className="hidden sm:block absolute bottom-1.5 left-1/2 -translate-x-1/2 w-[134px] h-[5px] rounded-full bg-ink/30 z-[70] pointer-events-none" />
+        <div className="hidden sm:block absolute bottom-1.5 left-1/2 -translate-x-1/2 w-[134px] h-[5px] rounded-full bg-ink/40 z-[70] pointer-events-none" />
         <div ref={setOverlay} className="absolute inset-0 z-50 pointer-events-none" />
         <Toasts />
       </div>

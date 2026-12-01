@@ -2,6 +2,12 @@
 
 ## Stack
 
+- **Frontend Framework**: Vite + React — [Docs](https://vitejs.dev/guide/)
+- **Source Control**: GitHub — [Docs](https://docs.github.com/en/rest/repos/repos)
+- **Database**: Neon (Serverless Postgres) — [Docs](https://neon.tech/docs)
+- **Authentication**: None (handle auth yourself) — [Docs]()
+- **Frontend Hosting**: Vercel — [Docs](https://vercel.com/docs)
+- **Extras / Add-ons**: Resend (Email) — [Docs](https://resend.com/docs)
 
 ## Rules for AI agents
 

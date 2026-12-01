@@ -15,7 +15,7 @@ function formatEventDate(iso?: string | null) {
 
 export function Notices() {
   const { role, activeMe, notices, publishNotice, editNotice, removeNotice, toast } = useApp()
-  const loading = useLoading(280, 'notices')
+  const loading = useLoading(350, 'notices')
   const [filter, setFilter] = useState<'All' | Category | 'Mine'>('All')
   const [composer, setComposer] = useState<Notice | 'new' | null>(null)
   const [del, setDel] = useState<Notice | null>(null)
@@ -45,16 +45,16 @@ export function Notices() {
               const evtLabel = formatEventDate(n.eventAt)
               return (
                 <li key={n.id}>
-                  <button type="button" onClick={() => setOpenId(n.id)} className="w-full rounded-[var(--radius-card)] border border-hair bg-card px-4 py-4 text-left transition-colors hover:border-ink">
+                  <button type="button" onClick={() => setOpenId(n.id)} className="w-full rounded-[var(--radius-card)] border border-hair bg-card px-4 py-4 text-left shadow-[0_6px_20px_-8px_rgba(0,0,0,0.8)] transition-colors hover:border-graphite">
                     <span className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className={cn('font-mono uppercase tracking-wider font-medium', catColor[n.category])}>{n.category}</span>
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-graphite">{n.time}</span>
+                      <span className={cn('font-medium', catColor[n.category])}>{n.category}</span>
+                      <span className="text-graphite">{n.time}</span>
                     </span>
-                    <span className="mt-1.5 block text-[15px] font-semibold leading-snug text-ink">{n.title}</span>
+                    <span className="mt-1 block text-[14.5px] font-semibold leading-snug">{n.title}</span>
                     <span className="mt-1.5 line-clamp-2 block text-[13px] leading-relaxed text-graphite">{n.body}</span>
                     <span className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-graphite">
                       <span>{n.author}</span>
-                      {evtLabel && <Pill tone="safe">24h Alert · {evtLabel}</Pill>}
+                      {evtLabel && <Pill tone="safe">24h alert · {evtLabel}</Pill>}
                     </span>
                   </button>
                 </li>
@@ -71,7 +71,7 @@ export function Notices() {
             <div className="flex flex-wrap items-center gap-2 border-t border-hair pt-4">
               <span className="text-[13px] text-graphite">{open.author}, {open.authorRole}</span>
               <Pill tone={catTone[open.category]}>{open.target}</Pill>
-              {open.eventAt && <Pill tone="safe">Reminder 24h before {formatEventDate(open.eventAt)}</Pill>}
+              {open.eventAt && <Pill tone="safe">24h alert · {formatEventDate(open.eventAt)}</Pill>}
             </div>
             {canEdit(open) && canPost && (
               <div className="flex gap-2">
@@ -159,29 +159,19 @@ function Composer({
   }
 
   return (
-    <Sheet
-      onClose={onClose}
-      eyebrow={role === 'cr' ? 'CR notice composer' : 'Notice composer'}
-      title={existing ? <>Edit <span className="italic">notice</span></> : <>New <span className="italic">notice</span></>}
-      footer={(close) => (
-        <Button size="lg" className="w-full" disabled={saving} onClick={() => submit(close)}>
-          <Icon name="check" size={18} />
-          {saving ? 'Publishing…' : existing ? 'Save changes' : 'Publish & notify all'}
-        </Button>
-      )}
-    >
+    <Sheet onClose={onClose} eyebrow={role === 'cr' ? 'CR notice composer' : 'Notice composer'} title={existing ? <>Edit <span className="italic">notice</span></> : <>New <span className="italic">notice</span></>} footer={(close) => <Button size="lg" className="w-full" disabled={saving} onClick={() => submit(close)}><Icon name="check" size={18} />{saving ? 'Publishing…' : existing ? 'Save changes' : 'Publish notice'}</Button>}>
       <div className="space-y-5 pt-1">
         <Field label="Title"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Lab record submission moved" className={cn(err && !title.trim() && 'border-risk')} /></Field>
         <Field label="Category">
           <Segmented value={category} onChange={setCategory} options={CATEGORIES.map((c) => ({ value: c, label: c }))} />
         </Field>
         <Field label="Target batch / branch"><Select value={target} onChange={setTarget} options={TARGETS} /></Field>
-        <Field label="Event / deadline (optional — triggers 24h prior phone alert)">
-          <Input type="datetime-local" value={eventLocal} onChange={(e) => setEventLocal(e.target.value)} className="font-mono text-[14px]" />
+        <Field label="Event / deadline (optional · 24h reminder)">
+          <Input type="datetime-local" value={eventLocal} onChange={(e) => setEventLocal(e.target.value)} className="font-mono" />
         </Field>
         <Field label="Message"><Textarea rows={5} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a clear, concise announcement…" className={cn(err && !body.trim() && 'border-risk')} /></Field>
         {err && <p className="font-mono text-[11px] uppercase tracking-wider text-risk">Title and message are required</p>}
-        <p className="font-mono text-[10px] uppercase tracking-wider text-graphite">Posting as {authorName} · Instant push + 24h alert</p>
+        <p className="font-mono text-[10px] uppercase tracking-wider text-graphite">Posting as {authorName}</p>
       </div>
     </Sheet>
   )

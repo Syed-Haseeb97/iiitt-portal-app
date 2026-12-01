@@ -47,10 +47,10 @@ export function Home() {
     <Screen>
       <header className="flex items-center justify-between gap-3 px-5 pt-5 pb-5">
         <div className="min-w-0">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-graphite">{todayLabel}</p>
-          <h1 className="mt-0.5 truncate font-serif text-[28px] leading-tight tracking-tight">Hello, {activeMe.first}</h1>
+          <p className="text-[13px] text-graphite">{todayLabel}</p>
+          <h1 className="mt-0.5 truncate text-[24px] font-semibold tracking-tight">Good morning, {activeMe.first}</h1>
         </div>
-        <button onClick={() => setTab('profile')} aria-label="Open profile" className="grid size-11 shrink-0 place-items-center rounded-full border border-hair bg-card font-mono text-[12px] font-semibold">{initials}</button>
+        <button onClick={() => setTab('profile')} aria-label="Open profile" className="grid size-11 shrink-0 place-items-center rounded-full bg-card text-[13px] font-semibold">{initials}</button>
       </header>
 
       {loading ? (
@@ -58,33 +58,33 @@ export function Home() {
       ) : (
         <div className="space-y-7 px-5 pb-8">
           {/* Summary */}
-          <section className="rounded-[var(--radius-card)] border border-hair bg-card p-5" aria-label="Overall attendance">
+          <section className="rounded-[20px] bg-card p-5" aria-label="Overall attendance">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-graphite">Overall attendance</span>
-              <Pill tone={tone}>{statusLabel[tone]}</Pill>
+              <span className="text-[13px] text-graphite">Overall attendance</span>
+              <span className={cn('rounded-full bg-sunk px-2.5 py-1 text-[11px] font-semibold', toneText[tone])}>{statusLabel[tone]}</span>
             </div>
-            <div className="mt-2 flex items-baseline gap-1 font-mono tabular-nums">
+            <div className="mt-2 flex items-baseline gap-1 tabular-nums">
               <span className="text-[44px] font-semibold leading-none tracking-tight">{fmt(pct)}</span>
               <span className="text-[20px] font-medium text-graphite">%</span>
             </div>
             <div className="mt-5">
               <Progress pct={pct} color="bg-accent" height="h-2" />
-              <div className="relative mt-2 h-4 font-mono text-[10px] uppercase tracking-wider text-graphite">
+              <div className="relative mt-2 h-4 text-[11px] text-graphite">
                 <span className="absolute -translate-x-1/2" style={{ left: '75%' }}>75% required</span>
               </div>
             </div>
             <dl className="mt-3 grid grid-cols-3 border-t border-hair pt-4 tabular-nums">
               <div>
-                <dt className="font-mono text-[10px] uppercase tracking-wider text-graphite">Attended</dt>
-                <dd className="mt-0.5 font-mono text-[18px] font-semibold">{A}</dd>
+                <dt className="text-[12px] text-graphite">Attended</dt>
+                <dd className="mt-0.5 text-[18px] font-semibold">{A}</dd>
               </div>
               <div>
-                <dt className="font-mono text-[10px] uppercase tracking-wider text-graphite">Missed</dt>
-                <dd className="mt-0.5 font-mono text-[18px] font-semibold">{T - A}</dd>
+                <dt className="text-[12px] text-graphite">Missed</dt>
+                <dd className="mt-0.5 text-[18px] font-semibold">{T - A}</dd>
               </div>
               <div>
-                <dt className="font-mono text-[10px] uppercase tracking-wider text-graphite">{buf < 0 ? 'Need' : 'Can skip'}</dt>
-                <dd className={cn('mt-0.5 font-mono text-[18px] font-semibold', buf < 0 ? 'text-risk' : 'text-safe')}>{Math.abs(buf)}</dd>
+                <dt className="text-[12px] text-graphite">{buf < 0 ? 'Need' : 'Can skip'}</dt>
+                <dd className={cn('mt-0.5 text-[18px] font-semibold', buf < 0 ? 'text-risk' : 'text-accent')}>{Math.abs(buf)}</dd>
               </div>
             </dl>
           </section>
@@ -95,7 +95,7 @@ export function Home() {
               title="Today"
               action={<button onClick={() => setTab('timetable')} className="flex h-11 items-center gap-0.5 text-[13px] font-medium text-accent">Full timetable<Icon name="right" size={15} /></button>}
             />
-            <ol className="overflow-hidden rounded-[var(--radius-card)] border border-hair bg-card">
+            <ol className="overflow-hidden rounded-[20px] bg-card">
               {today.map((s, i) => {
                 const sub = subjects.find((x) => x.code === s.code)
                 const now = s.start === CURRENT_START
@@ -103,15 +103,15 @@ export function Home() {
                 return (
                   <li key={s.start} className={cn('relative flex items-center gap-4 px-4 py-3.5', i > 0 && 'border-t border-hair', done && 'text-graphite')}>
                     {now && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-accent" aria-hidden="true" />}
-                    <div className="w-11 shrink-0 font-mono tabular-nums">
-                      <div className={cn('text-[13.5px] font-semibold', now && 'text-accent')}>{s.start}</div>
+                    <div className="w-11 shrink-0 tabular-nums">
+                      <div className={cn('text-[14px] font-semibold', now && 'text-accent')}>{s.start}</div>
                       <div className="text-[11px] text-graphite">{s.end}</div>
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[14px] font-medium">{sub?.name ?? s.code}</div>
-                      <div className="mt-0.5 font-mono text-[11px] text-graphite">{s.room} · {s.code}</div>
+                      <div className="mt-0.5 text-[12px] text-graphite">{s.room}, {s.code}</div>
                     </div>
-                    {now ? <span className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 font-mono text-[10px] font-semibold text-accent-ink">NOW</span>
+                    {now ? <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-ink">NOW</span>
                       : done ? <Icon name="check" size={16} className="shrink-0 text-graphite" /> : null}
                   </li>
                 )
@@ -121,23 +121,23 @@ export function Home() {
 
           {/* Courses */}
           <section>
-            <SectionHead title="Courses" action={<span className="font-mono text-[10.5px] uppercase tracking-wider text-graphite">Lowest first</span>} />
-            <ul className="overflow-hidden rounded-[var(--radius-card)] border border-hair bg-card">
+            <SectionHead title="Courses" action={<span className="text-[12px] text-graphite">Lowest first</span>} />
+            <ul className="overflow-hidden rounded-[20px] bg-card">
               {ranked.map((s, i) => {
                 const p = pctOf(s.attended, s.total)
                 const t = statusOf(p)
                 const b = buffer(s.attended, s.total)
                 return (
                   <li key={s.code} className={cn(i > 0 && 'border-t border-hair')}>
-                    <button onClick={() => setOpen(s)} className="block w-full px-4 py-4 text-left hover:bg-paper transition-colors">
+                    <button onClick={() => setOpen(s)} className="block w-full px-4 py-4 text-left hover:bg-sunk">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="truncate text-[14px] font-medium">{s.name}</span>
-                        <span className={cn('shrink-0 font-mono text-[14px] font-semibold tabular-nums', toneText[t])}>{fmt(p)}%</span>
+                        <span className={cn('shrink-0 text-[15px] font-semibold tabular-nums', toneText[t])}>{fmt(p)}%</span>
                       </div>
                       <div className="mt-2.5"><Progress pct={p} color={fill[t]} /></div>
                       <div className="mt-2 flex items-center justify-between text-[12px] text-graphite">
-                        <span className="font-mono text-[11px] tabular-nums">{s.code} · {s.attended}/{s.total}</span>
-                        <span className={cn('font-mono text-[11px]', b < 0 && 'font-medium text-risk')}>{bufferText(b)}</span>
+                        <span className="tabular-nums">{s.code}, {s.attended}/{s.total}</span>
+                        <span className={cn(b < 0 && 'font-medium text-risk')}>{bufferText(b)}</span>
                       </div>
                     </button>
                   </li>
@@ -161,26 +161,26 @@ function SubjectSheet({ subject: s, ledger, onClose }: { subject: Subject; ledge
   return (
     <Sheet onClose={onClose} eyebrow={`${s.code}, ${s.faculty}`} title={s.name}>
       <div className="space-y-5 pt-1">
-        <div className="rounded-[var(--radius-card)] border border-hair bg-card p-4">
+        <div className="rounded-[20px] bg-card p-4">
           <div className="flex items-baseline justify-between">
-            <span className={cn('font-mono text-[34px] font-semibold leading-none tracking-tight tabular-nums', toneText[t])}>{fmt(p)}%</span>
-            <span className={cn('font-mono text-[12px] font-medium', b < 0 ? 'text-risk' : 'text-graphite')}>{bufferText(b)}</span>
+            <span className={cn('text-[34px] font-semibold leading-none tracking-tight tabular-nums', toneText[t])}>{fmt(p)}%</span>
+            <span className={cn('text-[13px] font-medium', b < 0 ? 'text-risk' : 'text-graphite')}>{bufferText(b)}</span>
           </div>
           <div className="mt-4"><Progress pct={p} color={fill[t]} height="h-2" /></div>
           <dl className="mt-4 grid grid-cols-3 border-t border-hair pt-3 tabular-nums">
             {[['Attended', s.attended], ['Missed', s.total - s.attended], ['Total', s.total]].map(([l, v]) => (
-              <div key={l}><dt className="font-mono text-[10px] uppercase tracking-wider text-graphite">{l}</dt><dd className="mt-0.5 font-mono text-[17px] font-semibold">{v}</dd></div>
+              <div key={l}><dt className="text-[12px] text-graphite">{l}</dt><dd className="mt-0.5 text-[17px] font-semibold">{v}</dd></div>
             ))}
           </dl>
         </div>
         <section>
           <h3 className="mb-2 text-[15px] font-semibold">Recent sessions</h3>
-          <ol className="overflow-hidden rounded-[var(--radius-card)] border border-hair bg-card">
+          <ol className="overflow-hidden rounded-[20px] bg-card">
             {ledger.map((r, i) => (
               <li key={`${r.date}-${r.time}-${i}`} className={cn('flex items-center gap-3 px-4 py-3', i > 0 && 'border-t border-hair')}>
-                <div className="w-14 shrink-0 font-mono tabular-nums">
-                  <div className="text-[12px] font-medium">{r.date}</div>
-                  <div className="text-[10.5px] text-graphite">{r.time}</div>
+                <div className="w-12 shrink-0 tabular-nums">
+                  <div className="text-[13px] font-medium">{r.date}</div>
+                  <div className="text-[11px] text-graphite">{r.time}</div>
                 </div>
                 <span className="min-w-0 flex-1 truncate text-[13px]">{r.topic}</span>
                 <Pill tone={chipTone[r.status]}>{r.status}</Pill>
