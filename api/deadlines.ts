@@ -18,7 +18,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'GET') {
     await sql`DELETE FROM deadlines WHERE auto_delete_after_due = TRUE AND due_at < NOW()`;
     const rows = await sql`
-      SELECT id, title, kind, course_code, notes, due_at, target_branch, author_name, author_role, owner_role, auto_delete_after_due, created_at
+      SELECT id, title, kind, course_code, notes, due_at, target_branch, author_name, author_role, owner_role, auto_delete_after_due, show_in_notices, created_at
       FROM deadlines
       ORDER BY due_at ASC
       LIMIT 100
@@ -40,6 +40,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       authorRole: r.author_role,
       owner: r.owner_role,
       autoDeleteAfterDue: Boolean(r.auto_delete_after_due),
+      showInNotices: Boolean(r.show_in_notices),
       createdAt: new Date(r.created_at).toISOString(),
     }));
 
@@ -81,34 +82,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const authorName = user.role === 'cr' && !user.name.includes('(CR)') ? `${user.name} (CR)` : user.name;
 
     await sql`
-      INSERT INTO deadlines (id, title, kind, course_code, notes, due_at, target_branch, author_id, author_name, author_role, owner_role, auto_delete_after_due, notified_instant_at)
-      VALUES (${id}, ${title}, ${kind}, ${courseCode}, ${notes}, ${dueAt}, ${target}, ${user.id}, ${authorName}, ${authorRole}, ${user.role}, ${autoDeleteAfterDue}, NOW())
+      INSERT INTO deadlines (id, title, kind, course_code, notes, due_at, target_branch, author_id, author_name, author_role, owner_role, auto_delete_after_due, show_in_notices, notified_instant_at)
+      VALUES (${id}, ${title}, ${kind}, ${courseCode}, ${notes}, ${dueAt}, ${target}, ${user.id}, ${authorName}, ${authorRole}, ${user.role}, ${autoDeleteAfterDue}, ${alsoPublishNotice}, NOW())
     `;
-
-    let createdNotice = null;
-    if (alsoPublishNotice) {
-      const nId = `n-${crypto.randomUUID().slice(0, 8)}`;
-      const dueStr = dueDate.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-      const noticeBody = `${notes ? `${notes}\n\n` : ''}Last date of submission: ${dueStr} IST\nCheck the Deadlines section for full details.`;
-      await sql`
-        INSERT INTO notices (id, title, body, category, target_branch, author_id, author_name, author_role, owner_role, event_at, auto_delete_after_due, notified_instant_at)
-        VALUES (${nId}, ${title}, ${noticeBody}, 'Academic', ${target}, ${user.id}, ${authorName}, ${authorRole}, ${user.role}, ${dueAt}, ${autoDeleteAfterDue}, NOW())
-      `;
-      createdNotice = {
-        id: nId,
-        title,
-        body: noticeBody,
-        category: 'Academic',
-        target,
-        author: authorName,
-        authorRole,
-        owner: user.role,
-        eventAt: dueAt,
-        autoDeleteAfterDue,
-        createdAt: new Date().toISOString(),
-        time: 'Just now',
-      };
-    }
 
     await sql`
       INSERT INTO audit_events (id, actor, event_type, target)
@@ -136,7 +112,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(201).json({
       ok: true,
       pushSent: pushResult.sent,
-      notice: createdNotice,
       deadline: {
         id,
         title,
@@ -149,6 +124,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         authorRole,
         owner: user.role,
         autoDeleteAfterDue,
+        showInNotices: alsoPublishNotice,
         createdAt: new Date().toISOString(),
       },
     });

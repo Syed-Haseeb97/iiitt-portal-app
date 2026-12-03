@@ -351,6 +351,8 @@ export function timetableForUser(branchCode?: string, semester?: string, _rollOr
 export type Category = 'Academic' | 'Exam' | 'CR Updates'
 export type Notice = {
   id: string
+  source?: 'notice' | 'deadline'
+  deadlineId?: string
   title: string
   body: string
   category: Category
@@ -378,6 +380,7 @@ export type Deadline = {
   author: string
   authorRole: 'Admin' | 'Lecturer' | 'CR'
   owner: Role | null
+  showInNotices?: boolean
   createdAt?: string
 }
 

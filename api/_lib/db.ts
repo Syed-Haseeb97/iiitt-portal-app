@@ -180,6 +180,7 @@ async function runMigrationsAndSeed() {
       author_role TEXT NOT NULL,
       owner_role TEXT NOT NULL,
       auto_delete_after_due BOOLEAN NOT NULL DEFAULT FALSE,
+      show_in_notices BOOLEAN NOT NULL DEFAULT FALSE,
       notified_instant_at TIMESTAMPTZ,
       notified_24h_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -187,6 +188,7 @@ async function runMigrationsAndSeed() {
   `;
   await sql`ALTER TABLE notices ADD COLUMN IF NOT EXISTS auto_delete_after_due BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`ALTER TABLE deadlines ADD COLUMN IF NOT EXISTS auto_delete_after_due BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE deadlines ADD COLUMN IF NOT EXISTS show_in_notices BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`CREATE INDEX IF NOT EXISTS idx_deadlines_due ON deadlines (due_at, notified_24h_at)`;
 
   await sql`

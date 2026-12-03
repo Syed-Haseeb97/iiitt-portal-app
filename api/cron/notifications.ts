@@ -22,9 +22,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await ensureSchema();
     const sql = getSql();
 
-    // 0. Purge expired items marked auto_delete_after_due to free database storage
+    // 0. Purge expired items marked auto_delete_after_due and old OTP tokens to free database storage
     const purgedDeadlines = await sql`DELETE FROM deadlines WHERE auto_delete_after_due = TRUE AND due_at < NOW() RETURNING id`;
     const purgedNotices = await sql`DELETE FROM notices WHERE auto_delete_after_due = TRUE AND event_at IS NOT NULL AND event_at < NOW() RETURNING id`;
+    await sql`DELETE FROM otp_tokens WHERE (used_at IS NOT NULL OR expires_at < NOW()) AND created_at < NOW() - INTERVAL '24 hours'`;
 
     // 1. Send 24-hour prior push notifications for notices with an upcoming event_at
     const dueNotices = await sql`

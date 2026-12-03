@@ -14,7 +14,7 @@ function formatEventDate(iso?: string | null) {
 }
 
 export function Notices() {
-  const { role, activeMe, notices, publishNotice, editNotice, removeNotice, toast } = useApp()
+  const { role, activeMe, notices, publishNotice, editNotice, removeNotice, go, toast } = useApp()
   const loading = useLoading(550, 'notices')
   const [sheetLoading, setSheetLoading] = useState(false)
   const [filter, setFilter] = useState<NoticeFilter>('All')
@@ -64,7 +64,11 @@ export function Notices() {
                     <span className="mt-1.5 line-clamp-2 block text-[13px] leading-relaxed text-graphite">{n.body}</span>
                     <span className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-graphite">
                       <span>{n.author}</span>
-                      {evtLabel && <Pill tone="safe">24h alert · {evtLabel}</Pill>}
+                      {n.source === 'deadline' ? (
+                        <Pill tone="warn">Deadline{evtLabel ? ` · ${evtLabel}` : ''}</Pill>
+                      ) : evtLabel ? (
+                        <Pill tone="safe">24h alert · {evtLabel}</Pill>
+                      ) : null}
                     </span>
                   </button>
                 </li>
@@ -83,12 +87,18 @@ export function Notices() {
               <span className="text-[13px] text-graphite">{open.author}</span>
               {open.eventAt && <Pill tone="safe">24h alert · {formatEventDate(open.eventAt)}</Pill>}
             </div>
-            {canEdit(open) && canPost && (
+            {open.source === 'deadline' ? (
+              <div className="flex gap-2">
+                <Button variant="primary" size="sm" onClick={() => { setOpenId(null); go({ name: 'deadlines' }) }}>
+                  <Icon name="calendar" size={15} />View in Deadlines
+                </Button>
+              </div>
+            ) : canEdit(open) && canPost ? (
               <div className="flex gap-2">
                 <Button variant="ghost" size="sm" onClick={() => { setOpenId(null); setComposer(open) }}><Icon name="edit" size={15} />Edit</Button>
                 <Button variant="quiet" size="sm" className="!text-risk" onClick={() => { setOpenId(null); setDel(open) }}><Icon name="trash" size={15} />Delete</Button>
               </div>
-            )}
+            ) : null}
           </div>
           )}
         </Sheet>
