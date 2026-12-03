@@ -23,6 +23,7 @@ import {
 } from './data'
 import { apiFetch, getStoredToken, setStoredToken } from './lib/api'
 import { initDeviceNotifications, syncNoticeNotifications } from './lib/notifications'
+import { APP_VERSION_CODE, type VersionCheckResult } from './lib/version'
 
 export type Phase = 'splash' | 'signin' | 'inbox' | 'app'
 export type Tab = 'home' | 'timetable' | 'notices' | 'profile'
@@ -38,8 +39,11 @@ function useApp_() {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [telemetry, setTelemetry] = useState<TelemetryStats | null>(null)
   const [role, setRoleState] = useState<Role>('student')
-  const [tab, setTab] = useState<Tab>('home')
+  const [tab, setTabState] = useState<Tab>('home')
+  const [tabHistory, setTabHistory] = useState<Tab[]>([])
   const [stack, setStack] = useState<Route[]>([])
+  const [updateInfo, setUpdateInfo] = useState<VersionCheckResult | null>(null)
+  const [updateDismissed, setUpdateDismissed] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [subjects, setSubjects] = useState<Subject[]>(SUBJECTS)
   const [ledgerByCourse, setLedgerByCourse] = useState<Record<string, LedgerRow[]>>({})
@@ -110,6 +114,17 @@ function useApp_() {
       }
     }
   }, [prefs.notices, toast])
+
+  // Check for app updates on boot
+  useEffect(() => {
+    apiFetch<VersionCheckResult>('/api/version')
+      .then((res) => {
+        if (res.ok && res.latestVersionCode > APP_VERSION_CODE) {
+          setUpdateInfo(res)
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   // Restore persisted authenticated session on boot
   useEffect(() => {
@@ -219,9 +234,34 @@ function useApp_() {
     })
   }
 
+  const setTab = useCallback((next: Tab) => {
+    setTabState((prev) => {
+      if (prev === next) return prev
+      if (next === 'home') {
+        setTabHistory([])
+      } else {
+        setTabHistory((h) => [...h.filter((x) => x !== next).slice(-5), prev])
+      }
+      return next
+    })
+  }, [])
+
+  const goBackTab = useCallback((): boolean => {
+    if (tab === 'home') return false
+    if (tabHistory.length > 0) {
+      const prev = tabHistory[tabHistory.length - 1]!
+      setTabHistory((h) => h.slice(0, -1))
+      setTabState(prev)
+    } else {
+      setTabState('home')
+    }
+    return true
+  }, [tab, tabHistory])
+
   const setRole = (r: Role) => {
     setRoleState(r)
-    setTab('home')
+    setTabState('home')
+    setTabHistory([])
     setStack([])
     if (getStoredToken() && r === 'admin') {
       refreshPortalData('admin')
@@ -234,7 +274,8 @@ function useApp_() {
     setUser(null)
     setPhase('splash')
     setStack([])
-    setTab('home')
+    setTabState('home')
+    setTabHistory([])
     setRoleState('student')
     setEmail('')
     setDevOtpPreview(null)
@@ -271,9 +312,12 @@ function useApp_() {
     setRole,
     tab,
     setTab,
+    goBackTab,
     stack,
     go,
     back,
+    updateInfo: updateDismissed ? null : updateInfo,
+    dismissUpdate: () => setUpdateDismissed(true),
     toasts,
     toast,
     subjects,

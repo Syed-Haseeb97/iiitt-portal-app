@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { statusLabel, statusOf, type Tone } from './data'
 
@@ -171,13 +171,34 @@ export const OverlayContext = createContext<HTMLElement | null>(null)
 type Slot = ReactNode | ((close: () => void) => ReactNode)
 const run = (s: Slot, c: () => void) => (typeof s === 'function' ? s(c) : s)
 
+const backHandlers: Array<() => void> = []
+
+export function consumeBackHandler(): boolean {
+  const fn = backHandlers[backHandlers.length - 1]
+  if (!fn) return false
+  fn()
+  return true
+}
+
 function useClosing(onClose: () => void) {
   const [closing, setClosing] = useState(false)
-  const close = () => {
+  const close = useCallback(() => {
     if (closing) return
     setClosing(true)
     setTimeout(onClose, 190)
-  }
+  }, [closing, onClose])
+  const closeRef = useRef(close)
+  closeRef.current = close
+
+  useEffect(() => {
+    const handler = () => closeRef.current()
+    backHandlers.push(handler)
+    return () => {
+      const idx = backHandlers.lastIndexOf(handler)
+      if (idx !== -1) backHandlers.splice(idx, 1)
+    }
+  }, [])
+
   return { closing, close }
 }
 

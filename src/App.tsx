@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import { App as CapacitorApp } from '@capacitor/app'
+import { Browser } from '@capacitor/browser'
+import { Capacitor } from '@capacitor/core'
 import { AppProvider, useApp, type Tab } from './store'
-import { Icon, OverlayContext, cn } from './ui'
+import { Button, Icon, Modal, OverlayContext, cn, consumeBackHandler } from './ui'
 import { Inbox, SignIn, Splash } from './screens/Onboarding'
 import { Home } from './screens/Home'
 import { Timetable } from './screens/Timetable'
@@ -79,8 +82,40 @@ function StatusBar() {
 }
 
 function Frame() {
-  const { phase, hydrating } = useApp()
+  const { phase, setPhase, hydrating, stack, back, goBackTab, updateInfo, dismissUpdate } = useApp()
   const [overlay, setOverlay] = useState<HTMLElement | null>(null)
+  const [exitOpen, setExitOpen] = useState(false)
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    let sub: { remove: () => Promise<void> } | null = null
+    CapacitorApp.addListener('backButton', () => {
+      if (consumeBackHandler()) return
+      if (phase === 'inbox') {
+        setPhase('signin')
+        return
+      }
+      if (phase === 'signin') {
+        setPhase('splash')
+        return
+      }
+      if (phase === 'splash') {
+        setExitOpen(true)
+        return
+      }
+      if (stack.length > 0) {
+        back()
+        return
+      }
+      if (goBackTab()) return
+      setExitOpen(true)
+    }).then((handle) => {
+      sub = handle
+    })
+    return () => {
+      sub?.remove()
+    }
+  }, [phase, setPhase, stack.length, back, goBackTab])
 
   useEffect(() => {
     const onFocusIn = (e: FocusEvent) => {
@@ -107,10 +142,48 @@ function Frame() {
             </div>
           ) : (
             <>
-              {phase === 'splash' && <Splash />}
-              {phase === 'signin' && <SignIn />}
-              {phase === 'inbox' && <Inbox />}
-              {phase === 'app' && <OverlayContext.Provider value={overlay}><Shell /></OverlayContext.Provider>}
+              <OverlayContext.Provider value={overlay}>
+                {phase === 'splash' && <Splash />}
+                {phase === 'signin' && <SignIn />}
+                {phase === 'inbox' && <Inbox />}
+                {phase === 'app' && <Shell />}
+                {exitOpen && (
+                  <Modal
+                    title={<>Exit <span className="italic">Student Portal?</span></>}
+                    body="Do you want to exit the app?"
+                    onClose={() => setExitOpen(false)}
+                  >
+                    {(close) => (
+                      <>
+                        <Button onClick={() => { close(); CapacitorApp.exitApp() }}>Exit app</Button>
+                        <Button variant="ghost" onClick={close}>Stay</Button>
+                      </>
+                    )}
+                  </Modal>
+                )}
+                {updateInfo && (
+                  <Modal
+                    title={<>Update <span className="italic">v{updateInfo.latestVersion}</span> available</>}
+                    body={updateInfo.releaseNotes || 'A newer version of the IIITT Student Portal is ready to install.'}
+                    onClose={dismissUpdate}
+                  >
+                    {(close) => (
+                      <>
+                        <Button
+                          onClick={async () => {
+                            close()
+                            if (Capacitor.isNativePlatform()) await Browser.open({ url: updateInfo.apkUrl })
+                            else window.open(updateInfo.apkUrl, '_blank', 'noopener')
+                          }}
+                        >
+                          Download update
+                        </Button>
+                        <Button variant="ghost" onClick={close}>Later</Button>
+                      </>
+                    )}
+                  </Modal>
+                )}
+              </OverlayContext.Provider>
             </>
           )}
         </div>

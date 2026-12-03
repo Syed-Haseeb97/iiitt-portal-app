@@ -72,39 +72,21 @@ export type Subject = {
 }
 
 export const SUBJECTS: Subject[] = [
-  { code: 'CS204', name: 'Operating Systems', faculty: 'Dr. R. Venkatesan', attended: 31, total: 38, credits: 4 },
-  { code: 'CS206', name: 'Database Management Systems', faculty: 'Dr. S. Lakshmi', attended: 27, total: 36, credits: 4 },
-  { code: 'CS208', name: 'Design & Analysis of Algorithms', faculty: 'Dr. M. Karthikeyan', attended: 24, total: 34, credits: 4 },
-  { code: 'CS210', name: 'Computer Networks', faculty: 'Dr. K. Subramanian', attended: 22, total: 29, credits: 3 },
-  { code: 'MA202', name: 'Probability & Statistics', faculty: 'Dr. P. Anitha', attended: 28, total: 34, credits: 3 },
-  { code: 'HS201', name: 'Professional Communication', faculty: 'Prof. N. Rajeshwari', attended: 15, total: 16, credits: 2 },
+  { code: 'CS204', name: 'Operating Systems', faculty: 'Dr. R. Venkatesan', attended: 0, total: 0, credits: 4 },
+  { code: 'CS206', name: 'Database Management Systems', faculty: 'Dr. S. Lakshmi', attended: 0, total: 0, credits: 4 },
+  { code: 'CS208', name: 'Design & Analysis of Algorithms', faculty: 'Dr. M. Karthikeyan', attended: 0, total: 0, credits: 4 },
+  { code: 'CS210', name: 'Computer Networks', faculty: 'Dr. K. Subramanian', attended: 0, total: 0, credits: 3 },
+  { code: 'MA202', name: 'Probability & Statistics', faculty: 'Dr. P. Anitha', attended: 0, total: 0, credits: 3 },
+  { code: 'HS201', name: 'Professional Communication', faculty: 'Prof. N. Rajeshwari', attended: 0, total: 0, credits: 2 },
 ]
 export const subjectByCode = (c: string) => SUBJECTS.find((s) => s.code === c)
 
 export type LedgerRow = { date: string; time: string; topic: string; status: 'Present' | 'Absent' | 'Cancelled' }
 
-const TOPICS: Record<string, string[]> = {
-  CS204: ['Deadlock detection', 'Banker’s algorithm', 'Memory: paging basics', 'Page replacement (LRU)', 'Segmentation', 'Virtual memory', 'File systems: inodes', 'Disk scheduling'],
-  CS206: ['Normalisation: 3NF', 'BCNF decomposition', 'Transactions & ACID', 'Concurrency control', 'Two-phase locking', 'Query optimisation', 'Indexing: B+ trees', 'Hashing indexes'],
-  CS208: ['Divide & conquer', 'Master theorem', 'Greedy: Huffman', 'DP: knapsack', 'DP: LCS', 'Graph traversals', 'Shortest paths', 'MST: Kruskal & Prim'],
-  CS210: ['IPv4 addressing', 'Subnetting', 'Routing: RIP & OSPF', 'TCP handshake', 'Congestion control', 'UDP & sockets', 'DNS resolution', 'HTTP/2 overview'],
-  MA202: ['Random variables', 'Expectation', 'Binomial distribution', 'Poisson process', 'Normal distribution', 'Central limit theorem', 'Sampling', 'Hypothesis tests'],
-  HS201: ['Technical reports', 'Résumé writing', 'Group discussion', 'Presentation skills', 'Email etiquette', 'Active listening', 'Mock interviews', 'Peer review'],
-}
-const DATES = ['11 Mar', '10 Mar', '09 Mar', '07 Mar', '06 Mar', '05 Mar', '04 Mar', '03 Mar']
-const TIMES = ['09:00', '10:00', '11:10', '12:10', '14:00']
-
 export function ledgerFor(code: string): LedgerRow[] {
-  const s = subjectByCode(code)!
-  const absents = Math.round((1 - s.attended / s.total) * 8)
-  const absentAt = [1, 4, 6, 2].slice(0, absents)
-  const seed = code.charCodeAt(code.length - 1)
-  return DATES.map((date, i) => ({
-    date,
-    time: TIMES[(i + seed) % TIMES.length],
-    topic: TOPICS[code][i],
-    status: i === 5 && code === 'CS210' ? 'Cancelled' : absentAt.includes(i) ? 'Absent' : 'Present',
-  }))
+  const s = subjectByCode(code)
+  if (!s || s.total === 0) return []
+  return []
 }
 
 export type Slot = { start: string; end: string; code: string; kind: 'Lecture' | 'Lab' | 'Tutorial'; room: string; batch?: '1' | '2' | '3' }
@@ -165,6 +147,32 @@ export function getISTTodayKey(): (typeof DAYS)[number] {
   return 'MON'
 }
 
+export function getISTMinutesNow(): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date())
+  const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? '0')
+  const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? '0')
+  return hh * 60 + mm
+}
+
+export function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  return (h || 0) * 60 + (m || 0)
+}
+
+export function getSlotState(start: string, end: string, isToday: boolean, nowMins: number): 'done' | 'now' | 'upcoming' {
+  if (!isToday) return 'upcoming'
+  const s = toMinutes(start)
+  const e = toMinutes(end)
+  if (nowMins >= e) return 'done'
+  if (nowMins >= s && nowMins < e) return 'now'
+  return 'upcoming'
+}
+
 export type PeriodColumn = {
   id: string
   start: string
@@ -207,6 +215,60 @@ export const CSE_COURSE_DIRECTORY: CourseDirectoryRow[] = [
   { code: 'CS1102', name: 'Introduction to Computer Programming Laboratory', shortName: 'Programming Lab', slot: 'G', credits: 2, faculty: 'Dr. K. Jayasri', email: 'jayasrik.tf@iiitt.ac.in', phone: '6380873082' },
   { code: 'HM1102', name: 'NSS / NCC / Emotional Intelligence and Well-being', shortName: 'NSS / NCC / Well-being', slot: 'H', credits: 0, faculty: 'Dr. B. Ravi', email: 'ravib@iiitt.ac.in', phone: '9849882720' },
 ]
+
+export type CourseDetailInfo = {
+  code: string
+  name: string
+  faculty: string
+  email?: string
+  phone?: string
+  department?: string
+  slot?: string
+  credits?: number
+}
+
+const EXTRA_COURSE_DIRECTORY: Record<string, Partial<CourseDetailInfo>> = {
+  MA1101: { name: 'Mathematics-I', faculty: 'Dr. Poornima P', email: 'poornimap.tf@iiitt.ac.in', department: 'Science & Humanities (Mathematics)', credits: 3 },
+  HM1101: { name: 'Technical English', faculty: 'Dr. V. Sindhu', email: 'sindhuv@iiitt.ac.in', phone: 'Ext. 2744', department: 'Science & Humanities (English)', credits: 2 },
+  EC1101: { name: 'Digital Logic & ECE Intro', faculty: 'Dr. M. Harish Adhithya', email: 'harishadhithyam@iiitt.ac.in', phone: 'Ext. 2547', department: 'Electronics & Communication Engineering', credits: 3 },
+  EC1102: { name: 'Electronics Laboratory', faculty: 'Dr. M. Harish Adhithya', email: 'harishadhithyam@iiitt.ac.in', phone: 'Ext. 2547', department: 'Electronics & Communication Engineering', credits: 2 },
+  ME2101: { name: 'Basics of Mechanical Engineering', faculty: 'Dr. C. Velmurugan', email: 'velmuruganc@iiitt.ac.in', phone: '9943022961', department: 'Mechanical Engineering', credits: 3 },
+  ME1102: { name: 'Engineering Practice Workshop', faculty: 'Dr. C. Velmurugan', email: 'velmuruganc@iiitt.ac.in', phone: '9943022961', department: 'Mechanical Engineering', credits: 2 },
+  CS204: { name: 'Operating Systems', faculty: 'Dr. R. Venkatesan', email: 'venkatesan@iiitt.ac.in', department: 'Computer Science & Engineering', slot: 'A', credits: 4 },
+  CS206: { name: 'Database Management Systems', faculty: 'Dr. S. Lakshmi', email: 'lakshmi@iiitt.ac.in', department: 'Computer Science & Engineering', slot: 'B', credits: 4 },
+  CS208: { name: 'Design & Analysis of Algorithms', faculty: 'Dr. M. Karthikeyan', email: 'karthikeyan@iiitt.ac.in', department: 'Computer Science & Engineering', slot: 'C', credits: 4 },
+  CS210: { name: 'Computer Networks', faculty: 'Dr. K. Subramanian', email: 'subramanian@iiitt.ac.in', department: 'Computer Science & Engineering', slot: 'D', credits: 3 },
+  MA202: { name: 'Probability & Statistics', faculty: 'Dr. P. Anitha', email: 'anitha@iiitt.ac.in', department: 'Science & Humanities (Mathematics)', slot: 'E', credits: 3 },
+  HS201: { name: 'Professional Communication', faculty: 'Prof. N. Rajeshwari', email: 'rajeshwari@iiitt.ac.in', department: 'Humanities & Social Sciences', slot: 'F', credits: 2 },
+}
+
+export function getCourseDetails(code: string): CourseDetailInfo {
+  const cse = CSE_COURSE_DIRECTORY.find((c) => c.code === code)
+  if (cse) {
+    return {
+      code: cse.code,
+      name: cse.name,
+      faculty: cse.faculty,
+      email: cse.email,
+      phone: cse.phone,
+      slot: cse.slot,
+      credits: cse.credits,
+    }
+  }
+  const extra = EXTRA_COURSE_DIRECTORY[code]
+  const fallback = COURSE_NAMES[code]
+  const sub = subjectByCode(code)
+  return {
+    code,
+    name: extra?.name ?? sub?.name ?? fallback?.name ?? code,
+    faculty: extra?.faculty ?? sub?.faculty ?? fallback?.faculty ?? 'Institute Faculty',
+    email: extra?.email,
+    phone: extra?.phone,
+    department: extra?.department,
+    slot: extra?.slot,
+    credits: extra?.credits ?? sub?.credits,
+  }
+}
 
 export const FIRST_YEAR_TIMETABLES: Record<'11' | '12' | '13' | '14', Record<string, Slot[]>> = {
   '11': {

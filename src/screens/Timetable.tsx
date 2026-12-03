@@ -1,7 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
-import { COURSE_NAMES, CSE_COURSE_DIRECTORY, CSE_PERIOD_COLUMNS, CURRENT_START, DAYS, getISTTodayKey, subjectByCode, timetableForUser } from '../data'
+import {
+  COURSE_NAMES,
+  CSE_COURSE_DIRECTORY,
+  CSE_PERIOD_COLUMNS,
+  DAYS,
+  getCourseDetails,
+  getISTMinutesNow,
+  getISTTodayKey,
+  getSlotState,
+  subjectByCode,
+  timetableForUser,
+  type Slot,
+} from '../data'
 import { useApp } from '../store'
 import { Button, EmptyState, Eyebrow, Header, Icon, Screen, Sheet, Skeleton, cn, useLoading } from '../ui'
 
@@ -36,6 +48,14 @@ export function Timetable() {
   const todayKey = getISTTodayKey()
   const [day, setDay] = useState<(typeof DAYS)[number]>(todayKey)
   const [full, setFull] = useState(false)
+  const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null)
+  const [nowMins, setNowMins] = useState(() => getISTMinutesNow())
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMins(getISTMinutesNow()), 30000)
+    return () => clearInterval(id)
+  }, [])
+
   const tt = timetableForUser(user?.branchCode, activeMe.sem, activeMe.roll)
   const daySlots = tt[day] || []
   const eyebrow = `${activeMe.branch}, Semester ${activeMe.sem}, ${activeMe.section}`
@@ -89,67 +109,124 @@ export function Timetable() {
         ) : isFirstYear ? (
           <ul className="space-y-2">
             {CSE_PERIOD_COLUMNS.map((col) => {
+              const state = getSlotState(col.start, col.end, day === todayKey, nowMins)
+              const now = state === 'now'
+              const done = state === 'done'
               if (col.isBreak) {
                 return (
-                  <li key={col.id} className="flex items-center justify-between rounded-xl border border-hair/60 bg-sunk/60 px-4 py-2 font-mono text-[10.5px] uppercase tracking-wider text-graphite">
-                    <span>{col.label === 'LUNCH' ? 'Lunch break' : 'Short break'}</span>
-                    <span>{col.start} – {col.end}</span>
+                  <li key={col.id} className={cn('flex items-center justify-between rounded-xl border border-accent/25 bg-accent-bg/60 px-4 py-2.5 font-mono text-[11px] uppercase tracking-wider text-accent', now && 'ring-1 ring-accent', done && 'opacity-70')}>
+                    <span className="flex items-center gap-2 font-semibold">
+                      <Icon name="clock" size={14} />
+                      {col.label === 'LUNCH' ? 'Lunch Break' : 'Short Break'}
+                    </span>
+                    <span className="tabular-nums">{col.start} – {col.end}</span>
                   </li>
                 )
               }
               const s = daySlots.find((x) => x.start === col.start)
-              const now = day === todayKey && col.start === CURRENT_START
-              const past = day === todayKey && col.start < CURRENT_START
               if (!s) {
                 return (
-                  <li key={col.id} className={cn('flex items-center gap-4 rounded-[var(--radius-card)] border border-dashed border-hair/70 bg-paper px-4 py-3', past && 'opacity-50')}>
-                    <div className="w-12 shrink-0 font-mono">
-                      <div className="text-[13px] font-medium text-graphite">{col.start}</div>
-                      <div className="text-[10.5px] text-graphite/70">{col.end}</div>
+                  <li key={col.id} className={cn('flex items-center justify-between gap-4 rounded-[var(--radius-card)] border border-dashed border-hair bg-paper px-4 py-3', done && 'opacity-60')}>
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 shrink-0 font-mono">
+                        <div className="text-[13px] font-medium text-graphite">{col.start}</div>
+                        <div className="text-[10.5px] text-graphite/70">{col.end}</div>
+                      </div>
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-graphite">Free period</span>
                     </div>
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-graphite">Free period</span>
+                    {done && <span className="grid size-6 shrink-0 place-items-center rounded-full bg-safe-bg text-safe" aria-label="Completed"><Icon name="check" size={14} sw={2.4} /></span>}
                   </li>
                 )
               }
-              const sub = CSE_COURSE_DIRECTORY.find((c) => c.code === s.code) ?? COURSE_NAMES[s.code]
+              const sub = getCourseDetails(s.code)
               return (
-                <li key={col.id} className={cn('flex gap-4 rounded-[var(--radius-card)] bg-card p-4', now && 'outline outline-2 -outline-offset-2 outline-accent', past && 'opacity-50')}>
-                  <div className="w-12 shrink-0 font-mono">
-                    <div className="text-[15px] font-semibold">{s.start}</div>
-                    <div className="text-[11px] text-graphite">{s.end}</div>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-[14px] font-semibold">{sub?.name ?? s.code}</span>
-                      {now && <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink">NOW</span>}
+                <li key={col.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSlot(s)}
+                    className={cn(
+                      'flex w-full items-center gap-4 rounded-[var(--radius-card)] bg-card p-4 text-left transition-colors active:bg-sunk hover:bg-sunk/60',
+                      now && 'outline outline-2 -outline-offset-2 outline-accent',
+                      done && 'opacity-80',
+                    )}
+                  >
+                    <div className="w-12 shrink-0 font-mono">
+                      <div className={cn('text-[15px] font-semibold', now && 'text-accent')}>{s.start}</div>
+                      <div className="text-[11px] text-graphite">{s.end}</div>
                     </div>
-                    <div className="mt-1 text-[12px] text-graphite">{s.code}, {s.room}{s.kind !== 'Lecture' ? `, ${s.kind}` : ''}</div>
-                    <div className="mt-0.5 truncate text-[12px] text-graphite">{sub?.faculty ?? 'Faculty'}</div>
-                  </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-[14px] font-semibold">{sub.name}</span>
+                        {now && <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink">NOW</span>}
+                      </div>
+                      <div className="mt-1 text-[12px] text-graphite">{s.code}, {s.room}{s.kind !== 'Lecture' ? `, ${s.kind}` : ''}</div>
+                      <div className="mt-0.5 truncate text-[12px] text-graphite">{sub.faculty}</div>
+                    </div>
+                    {done ? (
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-safe-bg text-safe" aria-label="Completed">
+                        <Icon name="check" size={14} sw={2.4} />
+                      </span>
+                    ) : (
+                      <Icon name="right" size={16} className="shrink-0 text-graphite" />
+                    )}
+                  </button>
                 </li>
               )
             })}
           </ul>
         ) : (
           <ul className="space-y-2">
-            {daySlots.map((s) => {
+            {daySlots.map((s, idx) => {
+              const prev = daySlots[idx - 1]
+              const showLunch = prev && prev.end <= '13:00' && s.start >= '14:00'
+              const showBreak = prev && prev.end <= '11:00' && s.start >= '11:10'
               const sub = subjectByCode(s.code) ?? COURSE_NAMES[s.code]
-              const now = day === todayKey && s.start === CURRENT_START
-              const past = day === todayKey && s.start < CURRENT_START
+              const state = getSlotState(s.start, s.end, day === todayKey, nowMins)
+              const now = state === 'now'
+              const done = state === 'done'
               return (
-                <li key={s.start} className={cn('flex gap-4 rounded-[var(--radius-card)] bg-card p-4', now && 'outline outline-2 -outline-offset-2 outline-accent', past && 'opacity-50')}>
-                  <div className="w-12 shrink-0 font-mono">
-                    <div className="text-[15px] font-semibold">{s.start}</div>
-                    <div className="text-[11px] text-graphite">{s.end}</div>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-[14px] font-semibold">{sub?.name ?? s.code}</span>
-                      {now && <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink">NOW</span>}
+                <li key={`${s.start}-${s.code}`} className="space-y-2">
+                  {showBreak && (
+                    <div className="flex items-center justify-between rounded-xl border border-accent/25 bg-accent-bg/60 px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-accent">
+                      <span className="flex items-center gap-2 font-semibold"><Icon name="clock" size={14} />Short Break</span>
+                      <span>10:55 – 11:10</span>
                     </div>
-                    <div className="mt-1 text-[12px] text-graphite">{s.code}, {s.room}{s.kind !== 'Lecture' ? `, ${s.kind}` : ''}</div>
-                    <div className="mt-0.5 truncate text-[12px] text-graphite">{sub?.faculty ?? 'Faculty'}</div>
-                  </div>
+                  )}
+                  {showLunch && (
+                    <div className="flex items-center justify-between rounded-xl border border-accent/25 bg-accent-bg/60 px-4 py-2 font-mono text-[11px] uppercase tracking-wider text-accent">
+                      <span className="flex items-center gap-2 font-semibold"><Icon name="clock" size={14} />Lunch Break</span>
+                      <span>13:05 – 14:00</span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSlot(s)}
+                    className={cn(
+                      'flex w-full items-center gap-4 rounded-[var(--radius-card)] bg-card p-4 text-left transition-colors active:bg-sunk hover:bg-sunk/60',
+                      now && 'outline outline-2 -outline-offset-2 outline-accent',
+                      done && 'opacity-80',
+                    )}
+                  >
+                    <div className="w-12 shrink-0 font-mono">
+                      <div className={cn('text-[15px] font-semibold', now && 'text-accent')}>{s.start}</div>
+                      <div className="text-[11px] text-graphite">{s.end}</div>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-[14px] font-semibold">{sub?.name ?? s.code}</span>
+                        {now && <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink">NOW</span>}
+                      </div>
+                      <div className="mt-1 text-[12px] text-graphite">{s.code}, {s.room}{s.kind !== 'Lecture' ? `, ${s.kind}` : ''}</div>
+                      <div className="mt-0.5 truncate text-[12px] text-graphite">{sub?.faculty ?? 'Faculty'}</div>
+                    </div>
+                    {done ? (
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-safe-bg text-safe" aria-label="Completed">
+                        <Icon name="check" size={14} sw={2.4} />
+                      </span>
+                    ) : (
+                      <Icon name="right" size={16} className="shrink-0 text-graphite" />
+                    )}
+                  </button>
                 </li>
               )
             })}
@@ -157,12 +234,98 @@ export function Timetable() {
         )}
       </div>
 
-      {full && <WeekSheet tt={tt} eyebrow={eyebrow} todayKey={todayKey} onDownload={() => downloadTimetablePdf(toast)} onClose={() => setFull(false)} />}
+      {selectedSlot && <SlotDetailSheet slot={selectedSlot} onClose={() => setSelectedSlot(null)} />}
+      {full && (
+        <WeekSheet
+          tt={tt}
+          eyebrow={eyebrow}
+          todayKey={todayKey}
+          onSelectSlot={(s) => { setFull(false); setSelectedSlot(s) }}
+          onDownload={() => downloadTimetablePdf(toast)}
+          onClose={() => setFull(false)}
+        />
+      )}
     </Screen>
   )
 }
 
-function WeekSheet({ tt, eyebrow, todayKey, onDownload, onClose }: { tt: Record<string, import('../data').Slot[]>; eyebrow: string; todayKey: string; onDownload: () => void; onClose: () => void }) {
+function SlotDetailSheet({ slot, onClose }: { slot: Slot; onClose: () => void }) {
+  const details = getCourseDetails(slot.code)
+  const isPhoneNumber = Boolean(details.phone && /^\d{10}$/.test(details.phone.replace(/\s+/g, '')))
+
+  return (
+    <Sheet onClose={onClose} eyebrow={`${details.code}${details.slot ? ` · Slot ${details.slot}` : ''}${details.credits !== undefined ? ` · ${details.credits} Credits` : ''}`} title={details.name}>
+      <div className="space-y-4 pt-1">
+        <div className="rounded-[20px] border border-hair bg-card p-4">
+          <Eyebrow>Class schedule</Eyebrow>
+          <dl className="mt-3 grid grid-cols-3 gap-3 text-[13px]">
+            <div>
+              <dt className="text-[11px] text-graphite">Timing</dt>
+              <dd className="mt-0.5 font-mono font-semibold tabular-nums">{slot.start} – {slot.end}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-graphite">Room</dt>
+              <dd className="mt-0.5 font-semibold">{slot.room}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-graphite">Type</dt>
+              <dd className="mt-0.5 font-semibold">{slot.kind}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="rounded-[20px] border border-hair bg-card p-4">
+          <Eyebrow>Faculty details</Eyebrow>
+          <div className="mt-2 text-[16px] font-semibold">{details.faculty}</div>
+          {details.department && <div className="mt-0.5 text-[12px] text-graphite">{details.department}</div>}
+
+          <div className="mt-4 divide-y divide-hair border-t border-hair">
+            <div className="flex items-center justify-between gap-3 py-3">
+              <span className="text-[12px] text-graphite">Email</span>
+              {details.email ? (
+                <a href={`mailto:${details.email}`} className="truncate font-mono text-[12px] font-medium text-accent underline underline-offset-2">
+                  {details.email}
+                </a>
+              ) : (
+                <span className="text-[12px] text-graphite">Not listed in institute directory</span>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <span className="text-[12px] text-graphite">Phone / Ext.</span>
+              {details.phone ? (
+                isPhoneNumber ? (
+                  <a href={`tel:+91${details.phone}`} className="font-mono text-[12px] font-medium text-accent underline underline-offset-2">
+                    +91 {details.phone}
+                  </a>
+                ) : (
+                  <span className="font-mono text-[12px] font-medium text-ink">{details.phone} (IIITT PBX)</span>
+                )
+              ) : (
+                <span className="text-[12px] text-graphite">Not listed in institute directory</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+function WeekSheet({
+  tt,
+  eyebrow,
+  todayKey,
+  onSelectSlot,
+  onDownload,
+  onClose,
+}: {
+  tt: Record<string, Slot[]>
+  eyebrow: string
+  todayKey: string
+  onSelectSlot: (s: Slot) => void
+  onDownload: () => void
+  onClose: () => void
+}) {
   return (
     <Sheet
       onClose={onClose}
@@ -176,7 +339,7 @@ function WeekSheet({ tt, eyebrow, todayKey, onDownload, onClose }: { tt: Record<
     >
       <div className="space-y-6 pt-1">
         <div>
-          <Eyebrow className="mb-2">Swipe horizontally for all 10 periods</Eyebrow>
+          <Eyebrow className="mb-2">Swipe horizontally · tap any subject for faculty info</Eyebrow>
           <div className="overflow-x-auto no-scrollbar rounded-xl border border-hair bg-paper">
             <table className="w-max border-collapse text-left">
               <thead>
@@ -217,9 +380,15 @@ function WeekSheet({ tt, eyebrow, todayKey, onDownload, onClose }: { tt: Record<
                         const course = CSE_COURSE_DIRECTORY.find((c) => c.code === slot.code)
                         const label = course?.shortName ?? COURSE_NAMES[slot.code]?.name ?? slot.code
                         return (
-                          <td key={col.id} className="bg-card px-2 py-2 align-top border-r last:border-r-0 border-hair/60">
-                            <div className="text-[10.5px] font-semibold leading-tight text-ink">{label}</div>
-                            <div className="mt-0.5 font-mono text-[9px] text-accent">{slot.code}</div>
+                          <td key={col.id} className="bg-card p-0 align-top border-r last:border-r-0 border-hair/60">
+                            <button
+                              type="button"
+                              onClick={() => onSelectSlot(slot)}
+                              className="block h-full w-full px-2 py-2 text-left active:bg-sunk hover:bg-sunk/60"
+                            >
+                              <div className="text-[10.5px] font-semibold leading-tight text-ink">{label}</div>
+                              <div className="mt-0.5 font-mono text-[9px] text-accent">{slot.code}</div>
+                            </button>
                           </td>
                         )
                       })}
@@ -243,8 +412,8 @@ function WeekSheet({ tt, eyebrow, todayKey, onDownload, onClose }: { tt: Record<
                 <div className="mt-1 text-[13.5px] font-semibold leading-snug">{c.name}</div>
                 <div className="mt-1 text-[12px] text-graphite">{c.faculty}</div>
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px] text-graphite">
-                  <span>{c.email}</span>
-                  <span>+91 {c.phone}</span>
+                  <a href={`mailto:${c.email}`} className="underline underline-offset-2">{c.email}</a>
+                  <a href={`tel:+91${c.phone}`} className="underline underline-offset-2">+91 {c.phone}</a>
                 </div>
               </div>
             ))}

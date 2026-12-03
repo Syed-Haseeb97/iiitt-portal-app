@@ -1,14 +1,10 @@
-import { useState } from 'react'
-import { CURRENT_START, COURSE_NAMES, canMiss, getISTTodayKey, ledgerFor, mustAttend, pctOf, statusLabel, statusOf, timetableForUser, type Subject, type Tone } from '../data'
+import { useEffect, useState } from 'react'
+import { COURSE_NAMES, getISTMinutesNow, getISTTodayKey, getSlotState, ledgerFor, pctOf, statusLabel, statusOf, timetableForUser, type Subject, type Tone } from '../data'
 import { useApp } from '../store'
 import { Icon, Pill, Screen, Sheet, Skeleton, Spinner, cn, toneText, useLoading } from '../ui'
 
 const fmt = (n: number) => n.toFixed(1)
 const fill: Record<Tone, string> = { safe: 'bg-safe', warn: 'bg-warn', risk: 'bg-risk' }
-
-/** Positive = classes that can be skipped, negative = classes needed to reach 75%. */
-const buffer = (a: number, t: number) => (mustAttend(a, t) > 0 ? -mustAttend(a, t) : canMiss(a, t))
-const bufferText = (b: number) => (b < 0 ? `Attend next ${-b}` : b === 0 ? 'No bunks left' : `Can bunk ${b}`)
 
 function Progress({ pct, color, height = 'h-1.5' }: { pct: number; color: string; height?: string }) {
   return (
@@ -32,12 +28,17 @@ export function Home() {
   const { setTab, subjects, activeMe, user, ledgerByCourse } = useApp()
   const loading = useLoading(550, 'home')
   const [open, setOpen] = useState<Subject | null>(null)
+  const [nowMins, setNowMins] = useState(() => getISTMinutesNow())
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMins(getISTMinutesNow()), 30000)
+    return () => clearInterval(id)
+  }, [])
 
   const A = subjects.reduce((s, x) => s + x.attended, 0)
   const T = subjects.reduce((s, x) => s + x.total, 0)
   const pct = pctOf(A, T)
-  const tone = statusOf(pct)
-  const buf = buffer(A, T)
+  const tone = T === 0 ? 'safe' : statusOf(pct)
   const todayKey = getISTTodayKey()
   const today = timetableForUser(user?.branchCode, activeMe.sem, activeMe.roll)[todayKey] || []
   const ranked = [...subjects].sort((a, b) => pctOf(a.attended, a.total) - pctOf(b.attended, b.total))
@@ -62,7 +63,7 @@ export function Home() {
           <section className="rounded-[20px] bg-card p-5" aria-label="Overall attendance">
             <div className="flex items-center justify-between">
               <span className="text-[13px] text-graphite">Overall attendance</span>
-              <span className={cn('rounded-full bg-sunk px-2.5 py-1 text-[11px] font-semibold', toneText[tone])}>{statusLabel[tone]}</span>
+              <span className={cn('rounded-full bg-sunk px-2.5 py-1 text-[11px] font-semibold', T === 0 ? 'text-graphite' : toneText[tone])}>{T === 0 ? 'No records' : statusLabel[tone]}</span>
             </div>
             <div className="mt-2 flex items-baseline gap-1 tabular-nums">
               <span className="text-[44px] font-semibold leading-none tracking-tight">{fmt(pct)}</span>
@@ -84,8 +85,8 @@ export function Home() {
                 <dd className="mt-0.5 text-[18px] font-semibold">{T - A}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-graphite">{buf < 0 ? 'Must attend' : 'Can bunk'}</dt>
-                <dd className={cn('mt-0.5 text-[18px] font-semibold', buf < 0 ? 'text-risk' : 'text-accent')}>{Math.abs(buf)}</dd>
+                <dt className="text-[12px] text-graphite">Total</dt>
+                <dd className="mt-0.5 text-[18px] font-semibold">{T}</dd>
               </div>
             </dl>
           </section>
@@ -99,10 +100,11 @@ export function Home() {
             <ol className="overflow-hidden rounded-[20px] bg-card">
               {today.map((s, i) => {
                 const sub = subjects.find((x) => x.code === s.code)
-                const now = s.start === CURRENT_START
-                const done = s.start < CURRENT_START
+                const state = getSlotState(s.start, s.end, true, nowMins)
+                const now = state === 'now'
+                const done = state === 'done'
                 return (
-                  <li key={s.start} className={cn('relative flex items-center gap-4 px-4 py-3.5', i > 0 && 'border-t border-hair', done && 'text-graphite')}>
+                  <li key={`${s.start}-${s.code}`} className={cn('relative flex items-center gap-4 px-4 py-3.5', i > 0 && 'border-t border-hair', done && 'text-graphite')}>
                     {now && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-accent" aria-hidden="true" />}
                     <div className="w-11 shrink-0 tabular-nums">
                       <div className={cn('text-[14px] font-semibold', now && 'text-accent')}>{s.start}</div>
@@ -113,7 +115,7 @@ export function Home() {
                       <div className="mt-0.5 text-[12px] text-graphite">{s.room}, {s.code}</div>
                     </div>
                     {now ? <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-ink">NOW</span>
-                      : done ? <Icon name="check" size={16} className="shrink-0 text-graphite" /> : null}
+                      : done ? <span className="grid size-6 shrink-0 place-items-center rounded-full bg-safe-bg text-safe" aria-label="Completed"><Icon name="check" size={14} sw={2.4} /></span> : null}
                   </li>
                 )
               })}
@@ -126,19 +128,18 @@ export function Home() {
             <ul className="overflow-hidden rounded-[20px] bg-card">
               {ranked.map((s, i) => {
                 const p = pctOf(s.attended, s.total)
-                const t = statusOf(p)
-                const b = buffer(s.attended, s.total)
+                const t = s.total === 0 ? 'safe' : statusOf(p)
                 return (
                   <li key={s.code} className={cn(i > 0 && 'border-t border-hair')}>
                     <button onClick={() => setOpen(s)} className="block w-full px-4 py-4 text-left hover:bg-sunk">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="truncate text-[14px] font-medium">{s.name}</span>
-                        <span className={cn('shrink-0 text-[15px] font-semibold tabular-nums', toneText[t])}>{fmt(p)}%</span>
+                        <span className={cn('shrink-0 text-[15px] font-semibold tabular-nums', s.total === 0 ? 'text-graphite' : toneText[t])}>{fmt(p)}%</span>
                       </div>
-                      <div className="mt-2.5"><Progress pct={p} color={fill[t]} /></div>
+                      <div className="mt-2.5"><Progress pct={p} color={s.total === 0 ? 'bg-hair' : fill[t]} /></div>
                       <div className="mt-2 flex items-center justify-between text-[12px] text-graphite">
                         <span className="tabular-nums">{s.code}, {s.attended}/{s.total}</span>
-                        <span className={cn(b < 0 && 'font-medium text-risk')}>{bufferText(b)}</span>
+                        <span>{s.total === 0 ? 'No sessions yet' : `${s.credits} credits`}</span>
                       </div>
                     </button>
                   </li>
@@ -158,18 +159,17 @@ const chipTone = { Present: 'safe', Absent: 'risk', Cancelled: 'neutral' } as co
 function SubjectSheet({ subject: s, ledger, onClose }: { subject: Subject; ledger: ReturnType<typeof ledgerFor>; onClose: () => void }) {
   const loading = useLoading(450)
   const p = pctOf(s.attended, s.total)
-  const t = statusOf(p)
-  const b = buffer(s.attended, s.total)
+  const t = s.total === 0 ? 'safe' : statusOf(p)
   return (
     <Sheet onClose={onClose} eyebrow={`${s.code}, ${s.faculty}`} title={s.name}>
       {loading ? <Spinner label="Loading class history…" /> : (
       <div className="space-y-5 pt-1">
         <div className="rounded-[20px] bg-card p-4">
           <div className="flex items-baseline justify-between">
-            <span className={cn('text-[34px] font-semibold leading-none tracking-tight tabular-nums', toneText[t])}>{fmt(p)}%</span>
-            <span className={cn('text-[13px] font-medium', b < 0 ? 'text-risk' : 'text-graphite')}>{bufferText(b)}</span>
+            <span className={cn('text-[34px] font-semibold leading-none tracking-tight tabular-nums', s.total === 0 ? 'text-graphite' : toneText[t])}>{fmt(p)}%</span>
+            <span className="text-[13px] font-medium text-graphite">{s.credits} credits</span>
           </div>
-          <div className="mt-4"><Progress pct={p} color={fill[t]} height="h-2" /></div>
+          <div className="mt-4"><Progress pct={p} color={s.total === 0 ? 'bg-hair' : fill[t]} height="h-2" /></div>
           <dl className="mt-4 grid grid-cols-3 border-t border-hair pt-3 tabular-nums">
             {[['Attended', s.attended], ['Missed', s.total - s.attended], ['Total', s.total]].map(([l, v]) => (
               <div key={l}><dt className="text-[12px] text-graphite">{l}</dt><dd className="mt-0.5 text-[17px] font-semibold">{v}</dd></div>
@@ -178,18 +178,22 @@ function SubjectSheet({ subject: s, ledger, onClose }: { subject: Subject; ledge
         </div>
         <section>
           <h3 className="mb-2 text-[15px] font-semibold">Recent sessions</h3>
-          <ol className="overflow-hidden rounded-[20px] bg-card">
-            {ledger.map((r, i) => (
-              <li key={`${r.date}-${r.time}-${i}`} className={cn('flex items-center gap-3 px-4 py-3', i > 0 && 'border-t border-hair')}>
-                <div className="w-12 shrink-0 tabular-nums">
-                  <div className="text-[13px] font-medium">{r.date}</div>
-                  <div className="text-[11px] text-graphite">{r.time}</div>
-                </div>
-                <span className="min-w-0 flex-1 truncate text-[13px]">{r.topic}</span>
-                <Pill tone={chipTone[r.status]}>{r.status}</Pill>
-              </li>
-            ))}
-          </ol>
+          {ledger.length === 0 ? (
+            <div className="rounded-[20px] bg-card px-4 py-6 text-center text-[13px] text-graphite">No attendance sessions recorded yet.</div>
+          ) : (
+            <ol className="overflow-hidden rounded-[20px] bg-card">
+              {ledger.map((r, i) => (
+                <li key={`${r.date}-${r.time}-${i}`} className={cn('flex items-center gap-3 px-4 py-3', i > 0 && 'border-t border-hair')}>
+                  <div className="w-12 shrink-0 tabular-nums">
+                    <div className="text-[13px] font-medium">{r.date}</div>
+                    <div className="text-[11px] text-graphite">{r.time}</div>
+                  </div>
+                  <span className="min-w-0 flex-1 truncate text-[13px]">{r.topic}</span>
+                  <Pill tone={chipTone[r.status]}>{r.status}</Pill>
+                </li>
+              ))}
+            </ol>
+          )}
         </section>
       </div>
       )}

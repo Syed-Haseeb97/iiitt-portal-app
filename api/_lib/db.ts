@@ -364,37 +364,7 @@ async function seedInitialData(sql: ReturnType<typeof getSql>) {
     `;
   }
 
-  // Seed initial historical attendance records so 75% math reflects real SQL rows
-  const courseStats: Array<[string, number, number, string[]]> = [
-    ['CS204', 31, 38, ['Deadlock detection', 'Banker’s algorithm', 'Paging basics', 'Page replacement (LRU)', 'Segmentation', 'Virtual memory', 'File systems', 'Disk scheduling']],
-    ['CS206', 27, 36, ['Normalisation: 3NF', 'BCNF decomposition', 'Transactions & ACID', 'Concurrency control', 'Two-phase locking', 'Query optimisation', 'B+ trees', 'Hashing indexes']],
-    ['CS208', 24, 34, ['Divide & conquer', 'Master theorem', 'Greedy: Huffman', 'DP: knapsack', 'DP: LCS', 'Graph traversals', 'Shortest paths', 'MST: Kruskal & Prim']],
-    ['CS210', 22, 29, ['IPv4 addressing', 'Subnetting', 'Routing: RIP & OSPF', 'TCP handshake', 'Congestion control', 'UDP & sockets', 'DNS resolution', 'HTTP/2 overview']],
-    ['MA202', 28, 34, ['Random variables', 'Expectation', 'Binomial distribution', 'Poisson process', 'Normal distribution', 'Central limit theorem', 'Sampling', 'Hypothesis tests']],
-    ['HS201', 15, 16, ['Technical reports', 'Résumé writing', 'Group discussion', 'Presentation skills', 'Email etiquette', 'Active listening', 'Mock interviews', 'Peer review']],
-  ];
-
-  const dates = ['11 Mar', '10 Mar', '09 Mar', '07 Mar', '06 Mar', '05 Mar', '04 Mar', '03 Mar'];
-  const times = ['09:00', '10:00', '11:10', '12:10', '14:00'];
-
-  // Seed detailed records for Ananya (241101) and Syed Haseeb (261161) so they see real attendance on login
-  for (const studentRoll of ['241101', '261161', '241120']) {
-    const sName = studentRoll === '261161' ? 'Syed Haseeb (CR)' : studentRoll === '241120' ? 'Pranav Iyer' : 'Ananya Krishnan';
-    for (const [code, attended, total, topics] of courseStats) {
-      const missed = total - attended;
-      for (let i = 0; i < total; i++) {
-        const mark = i < missed ? 'absent' : 'present';
-        const dLabel = dates[i % dates.length];
-        const tSlot = times[i % times.length];
-        const topic = topics[i % topics.length];
-        await sql`
-          INSERT INTO attendance_records (id, session_id, student_roll, student_name, course_code, session_date, time_slot, topic, mark, marked_by)
-          VALUES (${`seed-${studentRoll}-${code}-${i}`}, null, ${studentRoll}, ${sName}, ${code}, ${dLabel}, ${tSlot}, ${topic}, ${mark}, 'FAC-0417')
-          ON CONFLICT DO NOTHING
-        `;
-      }
-    }
-  }
+  // Attendance starts at 0/0 for all students until real session records are marked.
 
   // Seed notices (with upcoming event_at timestamps for 24h prior notifications)
   const tomorrow = new Date(Date.now() + 26 * 3600 * 1000).toISOString();

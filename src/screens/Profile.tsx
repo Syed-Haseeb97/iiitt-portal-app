@@ -1,5 +1,9 @@
 import { useState } from 'react'
+import { Browser } from '@capacitor/browser'
+import { Capacitor } from '@capacitor/core'
 import { type Role } from '../data'
+import { apiFetch } from '../lib/api'
+import { APP_VERSION, APP_VERSION_CODE, type VersionCheckResult } from '../lib/version'
 import { useApp } from '../store'
 import { Button, Card, Eyebrow, Header, Icon, Modal, Pill, Screen, SectionTitle, Sheet, Toggle, cn } from '../ui'
 
@@ -60,6 +64,28 @@ export function Profile() {
               <Icon name="bell" size={19} className="text-accent" />
               <span className="flex-1 text-[14px] font-medium">Notifications</span>
               <span className="text-[11px] text-graphite">{onCount} on</span><Icon name="right" size={15} className="text-graphite" />
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await apiFetch<VersionCheckResult>('/api/version')
+                  if (res.latestVersionCode > APP_VERSION_CODE) {
+                    toast(`Update v${res.latestVersion} available — opening download`, 'info')
+                    if (Capacitor.isNativePlatform()) await Browser.open({ url: res.apkUrl })
+                    else window.open(res.apkUrl, '_blank', 'noopener')
+                  } else {
+                    toast(`You are on the latest version (v${APP_VERSION})`)
+                  }
+                } catch {
+                  toast('Could not check for updates right now', 'warn')
+                }
+              }}
+              className="flex min-h-14 w-full items-center gap-3 text-left hover:bg-card"
+            >
+              <Icon name="refresh" size={19} className="text-accent" />
+              <span className="flex-1 text-[14px] font-medium">App version</span>
+              <span className="font-mono text-[11px] text-graphite">v{APP_VERSION}</span><Icon name="right" size={15} className="text-graphite" />
             </button>
           </div>
         </section>
