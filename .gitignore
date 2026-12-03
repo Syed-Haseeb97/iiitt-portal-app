@@ -7,6 +7,8 @@ build/
 .omni/
 .vite/
 android/app/google-services.json
+android/app/debug.keystore
+*.keystore
 vite.config.*.timestamp-*
 *.tsbuildinfo
 *-debug.log*

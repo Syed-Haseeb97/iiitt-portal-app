@@ -56,8 +56,8 @@ jobs:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_B64" ]; then
-            mkdir -p ~/.android
-            printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            printf '%s' "$ANDROID_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > android/app/debug.keystore
+            ls -lh android/app/debug.keystore
           fi
 
       - name: Assemble Debug APK
