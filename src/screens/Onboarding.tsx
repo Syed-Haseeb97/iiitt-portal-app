@@ -6,7 +6,7 @@ export function Splash() {
   const { setPhase } = useApp()
   return (
     <div className="h-full flex flex-col px-7 pt-6 pb-8 overflow-y-auto no-scrollbar">
-      <div className="relative h-36 -mx-2 rounded-2xl overflow-hidden border border-hair anim-rise">
+      <div className="relative h-36 -mx-2 shrink-0 rounded-2xl overflow-hidden border border-hair anim-rise">
         <img src="/images/iiitt-campus.jpg" alt="IIIT Tiruchirappalli Campus" className="w-full h-full object-cover opacity-80" />
         <div className="absolute inset-0 bg-gradient-to-t from-paper via-paper/35 to-transparent" />
         <div className="absolute bottom-3 left-3">
@@ -24,7 +24,7 @@ export function Splash() {
         </p>
       </div>
 
-      <div className="space-y-4">
+      <div className="shrink-0 space-y-4">
         <Button size="lg" className="w-full" onClick={() => setPhase('signin')}>
           Continue with Institutional Email
           <Icon name="arrow" size={17} />
@@ -79,23 +79,29 @@ export function SignIn() {
   }
 
   return (
-    <div className="h-full flex flex-col px-7 pt-4 pb-8 overflow-y-auto no-scrollbar">
-      <button onClick={() => setPhase('splash')} aria-label="Back" className="-ml-2.5 w-11 h-11 rounded-full flex items-center justify-center text-ink active:bg-sunk self-start">
-        <Icon name="left" size={21} />
-      </button>
-      <div className="mt-8">
-        <Eyebrow>Sign in</Eyebrow>
-        <h1 className="mt-2 font-serif text-[42px] leading-[0.98] tracking-tight">Institutional <span className="italic">email</span></h1>
+    <div className="h-full flex flex-col px-7 pt-4 pb-[max(env(safe-area-inset-bottom),24px)] overflow-y-auto no-scrollbar">
+      <div className="flex shrink-0 items-center justify-between">
+        <button onClick={() => setPhase('splash')} aria-label="Back" className="-ml-2.5 w-11 h-11 rounded-full flex items-center justify-center text-ink active:bg-sunk">
+          <Icon name="left" size={21} />
+        </button>
+        <Crest size={38} />
+      </div>
+
+      <div className="mt-6 shrink-0">
+        <Eyebrow>IIIT Tiruchirappalli · Sign in</Eyebrow>
+        <h1 className="mt-2 font-serif text-[40px] leading-[0.98] tracking-tight">Institutional <span className="italic">email</span></h1>
         <p className="mt-3 text-[14.5px] text-graphite">We’ll send a 6-digit one-time verification code.</p>
       </div>
 
-      <div className="mt-8">
+      <div className="mt-7 shrink-0">
         <div className="relative">
           <Input
             type="email"
             inputMode="email"
             autoCapitalize="none"
-            autoComplete="email"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
             value={email}
             placeholder={'rollno' + DOMAIN}
             onChange={(e) => { setEmail(e.target.value); setApiErr(null) }}
@@ -107,28 +113,15 @@ export function SignIn() {
           {msg?.t === 'err' && <Icon name="alert" size={17} className="absolute right-4 top-1/2 -translate-y-1/2 text-risk" />}
         </div>
         {msg && <div className={cn('mt-2 font-mono text-[10.5px] uppercase tracking-wider', msg.t === 'ok' ? 'text-safe' : msg.t === 'err' ? 'text-risk' : 'text-graphite')}>{msg.s}</div>}
-        <div className="mt-5 flex flex-wrap gap-2">
-          {[
-            ['261108' + DOMAIN, 'CR'],
-            ['241101' + DOMAIN, 'Student'],
-            ['venkatesan' + DOMAIN, 'Faculty'],
-            ['meera.iyer' + DOMAIN, 'Admin'],
-          ].map(([addr, label]) => (
-            <button
-              key={addr}
-              type="button"
-              onClick={() => { setEmail(addr); setTouched(true); setApiErr(null) }}
-              className="h-10 px-3 rounded-full bg-card border border-hair font-mono text-[10px] tracking-wider text-graphite hover:border-ink"
-            >
-              {addr.split('@')[0]} · {label}
-            </button>
-          ))}
-        </div>
       </div>
-      <div className="flex-1" />
-      <Button size="lg" onClick={send} disabled={sending} className={cn(!valid && 'opacity-60')}>
-        {sending ? 'Sending code…' : 'Send Verification Code'}
-      </Button>
+
+      <div className="min-h-6 flex-1" />
+
+      <div className="shrink-0 pt-3">
+        <Button size="lg" onClick={send} disabled={sending} className={cn('w-full', !valid && 'opacity-60')}>
+          {sending ? 'Sending code…' : 'Send Verification Code'}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -176,15 +169,18 @@ export function Inbox() {
   }
 
   return (
-    <div className="h-full flex flex-col px-7 pt-4 pb-8 overflow-y-auto no-scrollbar">
-      <button onClick={() => setPhase('signin')} aria-label="Change email" className="-ml-2.5 w-11 h-11 rounded-full flex items-center justify-center text-ink active:bg-sunk self-start">
-        <Icon name="left" size={21} />
-      </button>
-      <div className="mt-6">
-        <Eyebrow>Verify</Eyebrow>
-        <h1 className="mt-2 font-serif text-[42px] leading-[0.98] tracking-tight">Check your <span className="italic">inbox</span></h1>
+    <div className="h-full flex flex-col px-7 pt-4 pb-[max(env(safe-area-inset-bottom),24px)] overflow-y-auto no-scrollbar">
+      <div className="flex shrink-0 items-center justify-between">
+        <button onClick={() => setPhase('signin')} aria-label="Change email" className="-ml-2.5 w-11 h-11 rounded-full flex items-center justify-center text-ink active:bg-sunk">
+          <Icon name="left" size={21} />
+        </button>
+        <Crest size={38} />
       </div>
-      <Card className="mt-6 p-5">
+      <div className="mt-5 shrink-0">
+        <Eyebrow>Verify</Eyebrow>
+        <h1 className="mt-2 font-serif text-[40px] leading-[0.98] tracking-tight">Check your <span className="italic">inbox</span></h1>
+      </div>
+      <Card className="mt-5 shrink-0 p-5">
         <Eyebrow>6-digit code sent to</Eyebrow>
         <p className="mt-1.5 font-mono text-[14px] break-all">{email || '241101@iiitt.ac.in'}</p>
         <p className="mt-2 text-[12.5px] text-graphite leading-relaxed">{otpNote || 'Expires in 15 minutes.'}</p>
@@ -200,11 +196,12 @@ export function Inbox() {
         )}
       </Card>
 
-      <div className="mt-6 space-y-3">
+      <div className="mt-5 shrink-0 space-y-3">
         <Eyebrow>Enter 6-digit code</Eyebrow>
         <Input
           type="text"
           inputMode="numeric"
+          autoComplete="one-time-code"
           maxLength={6}
           value={code}
           onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setErr(null) }}
@@ -215,7 +212,9 @@ export function Inbox() {
         {err && <p className="font-mono text-[10.5px] uppercase tracking-wider text-risk">{err}</p>}
       </div>
 
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="min-h-4 flex-1" />
+
+      <div className="mt-4 flex shrink-0 flex-col gap-2">
         <Button size="lg" onClick={() => submitCode()} disabled={verifying || code.length !== 6}>
           {verifying ? 'Verifying…' : 'Verify & Sign In'}
         </Button>
