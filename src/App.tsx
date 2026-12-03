@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AppProvider, useApp, type Tab } from './store'
 import { Icon, OverlayContext, cn } from './ui'
 import { Inbox, SignIn, Splash } from './screens/Onboarding'
@@ -81,6 +81,19 @@ function StatusBar() {
 function Frame() {
   const { phase, hydrating } = useApp()
   const [overlay, setOverlay] = useState<HTMLElement | null>(null)
+
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        setTimeout(() => {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }, 260)
+      }
+    }
+    window.addEventListener('focusin', onFocusIn)
+    return () => window.removeEventListener('focusin', onFocusIn)
+  }, [])
   return (
     <div className="h-dvh sm:min-h-dvh sm:h-auto bg-outer text-ink font-sans flex flex-col items-center justify-start sm:justify-center sm:py-5">
       <div className="relative w-full sm:w-[390px] flex-1 sm:flex-none min-h-0 sm:h-[844px] bg-paper overflow-hidden flex flex-col sm:rounded-[48px] sm:border sm:border-hair sm:ring-8 sm:ring-white/[0.06]">

@@ -189,17 +189,17 @@ export function Sheet({ title, eyebrow, onClose, children, footer }: { title: Re
   return createPortal(
     <div className="absolute inset-0 pointer-events-auto flex flex-col justify-end">
       <div onClick={close} className={cn('absolute inset-0 bg-black/65', closing ? 'anim-fade-out' : 'anim-fade-in')} />
-      <div role="dialog" aria-modal aria-labelledby={titleId} className={cn('relative bg-paper rounded-t-[28px] border border-b-0 border-hair max-h-[92%] flex flex-col', closing ? 'anim-sheet-down' : 'anim-sheet-up')}>
-        <div className="pt-2.5 pb-1 flex justify-center"><div className="w-10 h-1 rounded-full bg-hair" /></div>
-        <div className="px-5 pt-1.5 pb-3 flex items-start gap-3">
+      <div role="dialog" aria-modal aria-labelledby={titleId} className={cn('relative bg-paper rounded-t-[28px] border border-b-0 border-hair max-h-[96%] flex flex-col', closing ? 'anim-sheet-down' : 'anim-sheet-up')}>
+        <div className="pt-2.5 pb-1 flex shrink-0 justify-center"><div className="w-10 h-1 rounded-full bg-hair" /></div>
+        <div className="px-5 pt-1.5 pb-3 flex shrink-0 items-start gap-3">
           <div className="flex-1 min-w-0">
             {eyebrow && <Eyebrow className="mb-1 truncate">{eyebrow}</Eyebrow>}
-            <h2 id={titleId} className="break-words font-serif text-[28px] leading-[1.05] tracking-tight">{title}</h2>
+            <h2 id={titleId} className="break-words font-serif text-[26px] leading-[1.05] tracking-tight">{title}</h2>
           </div>
           <button aria-label="Close" onClick={close} className="w-11 h-11 -mr-2 -mt-1 rounded-full flex items-center justify-center active:bg-sunk"><Icon name="x" /></button>
         </div>
-        <div className="flex-1 overflow-y-auto no-scrollbar px-5 pb-6">{run(children, close)}</div>
-        {footer && <div className="px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] border-t border-hair bg-paper">{run(footer, close)}</div>}
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-6">{run(children, close)}</div>
+        {footer && <div className="shrink-0 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)] border-t border-hair bg-paper">{run(footer, close)}</div>}
       </div>
     </div>,
     root,

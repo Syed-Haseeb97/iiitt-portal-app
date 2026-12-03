@@ -204,7 +204,16 @@ export function Inbox() {
           autoComplete="one-time-code"
           maxLength={6}
           value={code}
-          onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setErr(null) }}
+          disabled={verifying}
+          onChange={(e) => {
+            const clean = e.target.value.replace(/\D/g, '').slice(0, 6)
+            setCode(clean)
+            setErr(null)
+            if (clean.length === 6 && !verifying) {
+              e.currentTarget.blur()
+              submitCode(clean)
+            }
+          }}
           onKeyDown={(e) => e.key === 'Enter' && submitCode()}
           placeholder="000000"
           className={cn('h-14 text-center font-mono text-[24px] tracking-[0.35em]', err && 'border-risk')}
