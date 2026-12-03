@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core'
 import { AppProvider, useApp, type Tab } from './store'
 import { Button, Icon, Modal, OverlayContext, cn, consumeBackHandler } from './ui'
 import { Inbox, SignIn, Splash } from './screens/Onboarding'
+import { Landing } from './screens/Landing'
 import { Home } from './screens/Home'
 import { Timetable } from './screens/Timetable'
 import { Notices } from './screens/Notices'
@@ -196,6 +197,9 @@ function Frame() {
 }
 
 export default function App() {
+  if (!Capacitor.isNativePlatform()) {
+    return <Landing />
+  }
   return (
     <AppProvider>
       <Frame />

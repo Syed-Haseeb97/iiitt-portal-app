@@ -16,6 +16,8 @@ on:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,3 +62,14 @@ jobs:
         with:
           name: iiitt-portal-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish Direct APK Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk IIITT-Student-Portal.apk
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest IIITT-Student-Portal.apk --clobber
+          else
+            gh release create latest IIITT-Student-Portal.apk --title "IIITT Student Portal (Latest Android APK)" --notes "Latest signed Android APK for IIIT Tiruchirappalli Student Portal."
+          fi

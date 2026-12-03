@@ -87,6 +87,35 @@ export function Profile() {
               <span className="flex-1 text-[14px] font-medium">App version</span>
               <span className="font-mono text-[11px] text-graphite">v{APP_VERSION}</span><Icon name="right" size={15} className="text-graphite" />
             </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const inviteUrl = 'https://iiitt-portal-app.vercel.app'
+                const shareText = 'Download the IIITT Student Portal Android app for your timetable, faculty contacts, notices, and deadlines:'
+                try {
+                  if (navigator.share) {
+                    await navigator.share({ title: 'IIITT Student Portal', text: shareText, url: inviteUrl })
+                    return
+                  }
+                } catch {
+                  // user cancelled or share unavailable -> fallback to clipboard
+                }
+                try {
+                  await navigator.clipboard.writeText(inviteUrl)
+                  toast('Invite link copied — share with your classmate!')
+                } catch {
+                  toast(inviteUrl, 'info')
+                }
+              }}
+              className="flex min-h-14 w-full items-center gap-3 text-left hover:bg-card"
+            >
+              <Icon name="users" size={19} className="text-accent" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px] font-medium">Invite your classmate</div>
+                <div className="truncate font-mono text-[10.5px] text-graphite">iiitt-portal-app.vercel.app</div>
+              </div>
+              <span className="rounded-full bg-sunk px-2.5 py-1 text-[11px] font-medium text-accent">Share</span>
+            </button>
           </div>
         </section>
 
