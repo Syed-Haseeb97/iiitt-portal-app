@@ -150,9 +150,6 @@ export function Landing() {
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[11px] uppercase tracking-wider text-graphite">
               <span>Version {latestVersion}</span>
               <span>Android 7.0+</span>
-              <a href="/docs/timetable-cse.pdf" target="_blank" rel="noopener" className="text-ink underline underline-offset-4 hover:text-accent">
-                View CSE Timetable PDF
-              </a>
             </div>
             {versionInfo?.releaseNotes && (
               <div className="mt-4 rounded-xl border border-hair bg-card px-4 py-3 text-[12.5px] leading-relaxed text-graphite">
