@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { setCors } from './_lib/auth.js';
 
-export const LATEST_APP_VERSION = '1.7.0';
-export const LATEST_VERSION_CODE = 10;
+export const LATEST_APP_VERSION = '1.7.1';
+export const LATEST_VERSION_CODE = 11;
 export const MIN_SUPPORTED_CODE = 1;
 export const APK_DOWNLOAD_URL = 'https://github.com/Syed-Haseeb97/iiitt-portal-app/releases/latest/download/IIITT-Student-Portal.apk';
 
@@ -16,6 +16,6 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     latestVersionCode: LATEST_VERSION_CODE,
     minSupportedCode: MIN_SUPPORTED_CODE,
     apkUrl: APK_DOWNLOAD_URL,
-    releaseNotes: 'Persistent APK signing (in-app updates install smoothly without uninstalling), 3 upcoming deadlines on Home, and auto-saved drafts.',
+    releaseNotes: 'Dynamic time-aware & playful Home greetings across 6 IST windows, persistent APK updates, and 3 upcoming deadlines on Home.',
   });
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { COURSE_NAMES, getISTMinutesNow, getISTTodayKey, getSlotState, ledgerFor, pctOf, statusLabel, statusOf, timetableForUser, type Subject, type Tone } from '../data'
+import { pickGreeting } from '../lib/greetings'
 import { useApp } from '../store'
 import { Icon, Pill, Screen, Sheet, Skeleton, Spinner, cn, toneText, useLoading } from '../ui'
 
@@ -29,6 +30,7 @@ export function Home() {
   const loading = useLoading(550, 'home')
   const [open, setOpen] = useState<Subject | null>(null)
   const [nowMins, setNowMins] = useState(() => getISTMinutesNow())
+  const [greetOffset, setGreetOffset] = useState(0)
 
   useEffect(() => {
     const id = setInterval(() => setNowMins(getISTMinutesNow()), 30000)
@@ -46,6 +48,7 @@ export function Home() {
   const isStudent = role === 'student' || role === 'cr'
   const isDefaultName = /^(Student|CR)\s+\d+/i.test(activeMe.name)
   const greetingName = isStudent && isDefaultName ? activeMe.roll : activeMe.first
+  const greetingLine = pickGreeting(greetingName, greetOffset, nowMins)
   const initials = isStudent && isDefaultName
     ? activeMe.roll.slice(-2).toUpperCase()
     : activeMe.name.replace(/^(Dr\.|Prof\.)\s*/, '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
@@ -56,7 +59,12 @@ export function Home() {
       <header className="flex items-center justify-between gap-3 px-5 pt-5 pb-5">
         <div className="min-w-0">
           <p className="text-[13px] text-graphite">{todayLabel}</p>
-          <h1 className="mt-0.5 truncate text-[24px] font-semibold tracking-tight">Good morning, {greetingName}</h1>
+          <h1
+            onClick={() => setGreetOffset((o) => o + 1)}
+            className="mt-0.5 text-[23px] leading-snug font-semibold tracking-tight cursor-pointer select-none"
+          >
+            {greetingLine}
+          </h1>
         </div>
         <button onClick={() => setTab('profile')} aria-label="Open profile" className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border border-hair bg-card text-[13px] font-semibold">
           {avatarUrl ? <img src={avatarUrl} alt={activeMe.name} className="h-full w-full object-cover" /> : initials}
