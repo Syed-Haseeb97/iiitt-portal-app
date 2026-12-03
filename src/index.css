@@ -77,6 +77,7 @@
 @keyframes pop-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 .anim-sheet-up { animation: sheet-up 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .anim-sheet-down { animation: sheet-down 0.2s ease-in both; }
 .anim-fade-in { animation: fade-in 0.2s ease-out both; }
@@ -84,7 +85,11 @@
 .anim-pop { animation: pop-in 0.18s ease-out both; }
 .anim-toast { animation: toast-in 0.22s ease-out both; }
 .anim-rise { animation: rise 0.3s ease-out both; }
-.skeleton { background: var(--color-sunk); }
+.skeleton {
+  background: linear-gradient(90deg, var(--color-card) 25%, var(--color-sunk) 50%, var(--color-card) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.35s ease-in-out infinite;
+}
 
 /* Plain surface (kept as a class name used across screens). */
 .portal-panel { background: var(--color-card); }

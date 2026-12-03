@@ -257,7 +257,16 @@ export function SectionTitle({ title, right }: { title: string; right?: ReactNod
   )
 }
 
-export const Skeleton = ({ className }: { className?: string }) => <div className={cn('skeleton rounded-xl', className)} />
+export const Skeleton = ({ className }: { className?: string }) => <div className={cn('skeleton rounded-xl border border-hair/50', className)} />
+
+export function Spinner({ label }: { label?: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-14 text-center">
+      <div className="size-7 rounded-full border-2 border-hair border-t-accent animate-spin" aria-hidden />
+      {label && <span className="font-mono text-[11px] uppercase tracking-wider text-graphite">{label}</span>}
+    </div>
+  )
+}
 
 export function EmptyState({ icon, title, body, action }: { icon: string; title: string; body: string; action?: ReactNode }) {
   return (
@@ -270,17 +279,13 @@ export function EmptyState({ icon, title, body, action }: { icon: string; title:
   )
 }
 
-const loadedKeys = new Set<string>()
-export function useLoading(ms = 420, key?: string) {
-  const [l, setL] = useState(() => (key ? !loadedKeys.has(key) : true))
+export function useLoading(ms = 600, _key?: string) {
+  const [l, setL] = useState(true)
   useEffect(() => {
-    if (!l) return
-    const t = setTimeout(() => {
-      if (key) loadedKeys.add(key)
-      setL(false)
-    }, ms)
+    setL(true)
+    const t = setTimeout(() => setL(false), ms)
     return () => clearTimeout(t)
-  }, [l, ms, key])
+  }, [ms])
   return l
 }
 

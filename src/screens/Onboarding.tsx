@@ -16,21 +16,21 @@ export function Splash() {
 
       <div className="flex-1 flex flex-col justify-center py-6">
         <Eyebrow className="anim-rise">IIIT Tiruchirappalli</Eyebrow>
-        <h1 className="mt-3 font-serif text-[54px] leading-[0.94] tracking-tight anim-rise" style={{ animationDelay: '80ms' }}>
-          Academic <br />Attendance <span className="italic">Ledger</span>
+        <h1 className="mt-3 font-serif text-[52px] leading-[0.94] tracking-tight anim-rise" style={{ animationDelay: '80ms' }}>
+          Student <br /><span className="italic">Portal</span>
         </h1>
-        <p className="mt-4 text-[15px] leading-relaxed text-graphite max-w-[260px] anim-rise" style={{ animationDelay: '140ms' }}>
-          Attendance, timetable, and instant notice alerts in one quiet place.
+        <p className="mt-4 text-[15px] leading-relaxed text-graphite max-w-[270px] anim-rise" style={{ animationDelay: '140ms' }}>
+          Your attendance, timetable, notices, and deadlines in one place.
         </p>
       </div>
 
       <div className="shrink-0 space-y-4">
         <Button size="lg" className="w-full" onClick={() => setPhase('signin')}>
-          Continue with Institutional Email
+          Sign in with College Email
           <Icon name="arrow" size={17} />
         </Button>
         <p className="text-center font-mono text-[10px] uppercase tracking-wider text-graphite">
-          Restricted to <span className="text-ink">@iiitt.ac.in</span> accounts
+          Only <span className="text-ink">@iiitt.ac.in</span> college IDs allowed
         </p>
       </div>
     </div>
@@ -89,8 +89,8 @@ export function SignIn() {
 
       <div className="mt-6 shrink-0">
         <Eyebrow>IIIT Tiruchirappalli · Sign in</Eyebrow>
-        <h1 className="mt-2 font-serif text-[40px] leading-[0.98] tracking-tight">Institutional <span className="italic">email</span></h1>
-        <p className="mt-3 text-[14.5px] text-graphite">We’ll send a 6-digit one-time verification code.</p>
+        <h1 className="mt-2 font-serif text-[40px] leading-[0.98] tracking-tight">College <span className="italic">email</span></h1>
+        <p className="mt-3 text-[14.5px] text-graphite">We’ll send a 6-digit OTP to your college inbox.</p>
       </div>
 
       <div className="mt-7 shrink-0">
@@ -119,7 +119,7 @@ export function SignIn() {
 
       <div className="shrink-0 pt-3">
         <Button size="lg" onClick={send} disabled={sending} className={cn('w-full', !valid && 'opacity-60')}>
-          {sending ? 'Sending code…' : 'Send Verification Code'}
+          {sending ? 'Sending OTP…' : 'Send OTP'}
         </Button>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CATEGORIES, TARGETS, type Category, type Notice } from '../data'
 import { useApp } from '../store'
-import { Button, Chip, EmptyState, Eyebrow, Field, Header, Icon, Input, Modal, Pill, Screen, Segmented, Select, Sheet, Skeleton, Textarea, cn, useLoading } from '../ui'
+import { Button, Chip, EmptyState, Eyebrow, Field, Header, Icon, Input, Modal, Pill, Screen, Segmented, Select, Sheet, Skeleton, Spinner, Textarea, cn, useLoading } from '../ui'
 
 const catTone = { Academic: 'outline', Exam: 'risk', 'CR Updates': 'warn' } as const
 const catColor = { Academic: 'text-graphite', Exam: 'text-risk', 'CR Updates': 'text-warn' } as const
@@ -15,7 +15,8 @@ function formatEventDate(iso?: string | null) {
 
 export function Notices() {
   const { role, activeMe, notices, publishNotice, editNotice, removeNotice, toast } = useApp()
-  const loading = useLoading(350, 'notices')
+  const loading = useLoading(550, 'notices')
+  const [sheetLoading, setSheetLoading] = useState(false)
   const [filter, setFilter] = useState<'All' | Category | 'Mine'>('All')
   const [composer, setComposer] = useState<Notice | 'new' | null>(null)
   const [del, setDel] = useState<Notice | null>(null)
@@ -37,7 +38,17 @@ export function Notices() {
         <div className="-mx-5 mb-4 flex gap-2 overflow-x-auto px-5 no-scrollbar" role="group" aria-label="Filter notices">
           {filters.map((f) => <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>{f}</Chip>)}
         </div>
-        {loading ? <Skeleton className="h-60" /> : list.length === 0 ? (
+        {loading ? (
+          <div className="space-y-3" aria-busy="true">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="rounded-[var(--radius-card)] border border-hair bg-card p-4 space-y-2.5">
+                <div className="flex justify-between"><Skeleton className="h-3 w-20" /><Skeleton className="h-3 w-12" /></div>
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-3 w-full" />
+              </div>
+            ))}
+          </div>
+        ) : list.length === 0 ? (
           <div className="-mx-5"><EmptyState icon="bell" title="No notices" body={filter === 'Mine' ? 'You have not published any notices yet.' : 'Nothing has been posted here yet.'} /></div>
         ) : (
           <ul className="space-y-3">
@@ -45,7 +56,7 @@ export function Notices() {
               const evtLabel = formatEventDate(n.eventAt)
               return (
                 <li key={n.id}>
-                  <button type="button" onClick={() => setOpenId(n.id)} className="w-full rounded-[var(--radius-card)] border border-hair bg-card px-4 py-4 text-left shadow-[0_6px_20px_-8px_rgba(0,0,0,0.8)] transition-colors hover:border-graphite">
+                  <button type="button" onClick={() => { setOpenId(n.id); setSheetLoading(true); setTimeout(() => setSheetLoading(false), 380) }} className="w-full rounded-[var(--radius-card)] border border-hair bg-card px-4 py-4 text-left shadow-[0_6px_20px_-8px_rgba(0,0,0,0.8)] transition-colors hover:border-graphite">
                     <span className="flex items-center justify-between gap-2 text-[11px]">
                       <span className={cn('font-medium', catColor[n.category])}>{n.category}</span>
                       <span className="text-graphite">{n.time}</span>
@@ -66,6 +77,7 @@ export function Notices() {
 
       {open && (
         <Sheet eyebrow={`${open.category}, ${open.time}`} title={open.title} onClose={() => setOpenId(null)}>
+          {sheetLoading ? <Spinner label="Opening notice…" /> : (
           <div className="space-y-4 py-2">
             <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{open.body}</p>
             <div className="flex flex-wrap items-center gap-2 border-t border-hair pt-4">
@@ -80,6 +92,7 @@ export function Notices() {
               </div>
             )}
           </div>
+          )}
         </Sheet>
       )}
       {composer && (

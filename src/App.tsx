@@ -88,8 +88,9 @@ function Frame() {
         <div className="flex-1 min-h-0">
           {hydrating ? (
             <div className="h-full flex flex-col items-center justify-center gap-3 px-8 text-center">
-              <div className="font-serif text-[28px]">IIITT Portal</div>
-              <div className="font-mono text-[10px] uppercase tracking-widest text-graphite">Restoring session…</div>
+              <div className="size-8 rounded-full border-2 border-hair border-t-accent animate-spin" />
+              <div className="font-serif text-[26px]">IIITT Student Portal</div>
+              <div className="font-mono text-[10px] uppercase tracking-widest text-graphite">Loading your account…</div>
             </div>
           ) : (
             <>

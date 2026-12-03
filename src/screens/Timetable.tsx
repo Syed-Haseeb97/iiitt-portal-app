@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { COURSE_NAMES, CURRENT_START, DAYS, getISTTodayKey, subjectByCode, timetableForUser } from '../data'
 import { useApp } from '../store'
-import { EmptyState, Header, Icon, Screen, Sheet, cn } from '../ui'
+import { EmptyState, Header, Icon, Screen, Sheet, Skeleton, cn, useLoading } from '../ui'
 
 const SLOT_STARTS = ['09:00', '09:20', '10:00', '10:10', '11:10', '11:20', '12:10', '14:00', '14:50']
 const WEEKDAYS = DAYS.filter((d) => d !== 'SAT')
@@ -9,6 +9,7 @@ const cap = (d: string) => d.charAt(0) + d.slice(1).toLowerCase()
 
 export function Timetable() {
   const { user, activeMe } = useApp()
+  const loading = useLoading(500)
   const todayKey = getISTTodayKey()
   const [day, setDay] = useState<(typeof DAYS)[number]>(todayKey)
   const [full, setFull] = useState(false)
@@ -38,7 +39,19 @@ export function Timetable() {
       </Header>
 
       <div className="px-5 pb-8 pt-2">
-        {slots.length === 0 ? (
+        {loading ? (
+          <div className="space-y-2.5" aria-busy="true">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="flex gap-4 rounded-[var(--radius-card)] bg-card p-4">
+                <Skeleton className="h-10 w-12 shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : slots.length === 0 ? (
           <div className="-mx-5"><EmptyState icon="calendar" title="No classes" body="Nothing scheduled for this day." /></div>
         ) : (
           <ul className="space-y-2">

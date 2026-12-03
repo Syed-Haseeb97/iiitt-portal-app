@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { CURRENT_START, COURSE_NAMES, canMiss, getISTTodayKey, ledgerFor, mustAttend, pctOf, statusLabel, statusOf, timetableForUser, type Subject, type Tone } from '../data'
 import { useApp } from '../store'
-import { Icon, Pill, Screen, Sheet, Skeleton, cn, toneText, useLoading } from '../ui'
+import { Icon, Pill, Screen, Sheet, Skeleton, Spinner, cn, toneText, useLoading } from '../ui'
 
 const fmt = (n: number) => n.toFixed(1)
 const fill: Record<Tone, string> = { safe: 'bg-safe', warn: 'bg-warn', risk: 'bg-risk' }
 
 /** Positive = classes that can be skipped, negative = classes needed to reach 75%. */
 const buffer = (a: number, t: number) => (mustAttend(a, t) > 0 ? -mustAttend(a, t) : canMiss(a, t))
-const bufferText = (b: number) => (b < 0 ? `Attend next ${-b}` : b === 0 ? 'No skips left' : `Can skip ${b}`)
+const bufferText = (b: number) => (b < 0 ? `Attend next ${-b}` : b === 0 ? 'No bunks left' : `Can bunk ${b}`)
 
 function Progress({ pct, color, height = 'h-1.5' }: { pct: number; color: string; height?: string }) {
   return (
@@ -30,7 +30,7 @@ function SectionHead({ title, action }: { title: string; action?: React.ReactNod
 
 export function Home() {
   const { setTab, subjects, activeMe, user, ledgerByCourse } = useApp()
-  const loading = useLoading(280, 'home')
+  const loading = useLoading(550, 'home')
   const [open, setOpen] = useState<Subject | null>(null)
 
   const A = subjects.reduce((s, x) => s + x.attended, 0)
@@ -84,7 +84,7 @@ export function Home() {
                 <dd className="mt-0.5 text-[18px] font-semibold">{T - A}</dd>
               </div>
               <div>
-                <dt className="text-[12px] text-graphite">{buf < 0 ? 'Need' : 'Can skip'}</dt>
+                <dt className="text-[12px] text-graphite">{buf < 0 ? 'Must attend' : 'Can bunk'}</dt>
                 <dd className={cn('mt-0.5 text-[18px] font-semibold', buf < 0 ? 'text-risk' : 'text-accent')}>{Math.abs(buf)}</dd>
               </div>
             </dl>
@@ -156,11 +156,13 @@ export function Home() {
 const chipTone = { Present: 'safe', Absent: 'risk', Cancelled: 'neutral' } as const
 
 function SubjectSheet({ subject: s, ledger, onClose }: { subject: Subject; ledger: ReturnType<typeof ledgerFor>; onClose: () => void }) {
+  const loading = useLoading(450)
   const p = pctOf(s.attended, s.total)
   const t = statusOf(p)
   const b = buffer(s.attended, s.total)
   return (
     <Sheet onClose={onClose} eyebrow={`${s.code}, ${s.faculty}`} title={s.name}>
+      {loading ? <Spinner label="Loading class history…" /> : (
       <div className="space-y-5 pt-1">
         <div className="rounded-[20px] bg-card p-4">
           <div className="flex items-baseline justify-between">
@@ -190,6 +192,7 @@ function SubjectSheet({ subject: s, ledger, onClose }: { subject: Subject; ledge
           </ol>
         </section>
       </div>
+      )}
     </Sheet>
   )
 }
