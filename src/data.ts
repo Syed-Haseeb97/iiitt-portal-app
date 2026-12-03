@@ -107,7 +107,7 @@ export function ledgerFor(code: string): LedgerRow[] {
   }))
 }
 
-export type Slot = { start: string; end: string; code: string; kind: 'Lecture' | 'Lab' | 'Tutorial'; room: string }
+export type Slot = { start: string; end: string; code: string; kind: 'Lecture' | 'Lab' | 'Tutorial'; room: string; batch?: '1' | '2' | '3' }
 export const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const
 export const TODAY = 'THU'
 export const CURRENT_START = '10:00'
@@ -165,13 +165,92 @@ export function getISTTodayKey(): (typeof DAYS)[number] {
   return 'MON'
 }
 
-export const FIRST_YEAR_TIMETABLES: Record<'11' | '12' | '13' | '14', Record<string, (Slot & { batch?: '1' | '2' | '3' })[]>> = {
+export type PeriodColumn = {
+  id: string
+  start: string
+  end: string
+  label: string
+  isBreak?: boolean
+}
+
+export const CSE_PERIOD_COLUMNS: PeriodColumn[] = [
+  { id: 'P1', start: '09:20', end: '10:10', label: '09:20 – 10:10' },
+  { id: 'P2', start: '10:10', end: '11:00', label: '10:10 – 11:00' },
+  { id: 'B1', start: '11:00', end: '11:20', label: 'BREAK', isBreak: true },
+  { id: 'P3', start: '11:20', end: '12:10', label: '11:20 – 12:10' },
+  { id: 'P4', start: '12:10', end: '13:00', label: '12:10 – 13:00' },
+  { id: 'LN', start: '13:00', end: '14:00', label: 'LUNCH', isBreak: true },
+  { id: 'P5', start: '14:00', end: '14:50', label: '14:00 – 14:50' },
+  { id: 'P6', start: '14:50', end: '15:40', label: '14:50 – 15:40' },
+  { id: 'B2', start: '15:40', end: '16:00', label: 'BREAK', isBreak: true },
+  { id: 'P7', start: '16:00', end: '16:50', label: '16:00 – 16:50' },
+]
+
+export type CourseDirectoryRow = {
+  code: string
+  name: string
+  shortName: string
+  slot: string
+  credits: number
+  faculty: string
+  email: string
+  phone: string
+}
+
+export const CSE_COURSE_DIRECTORY: CourseDirectoryRow[] = [
+  { code: 'MA1103', name: 'Differential Calculus and Matrices', shortName: 'Differential Calculus', slot: 'A', credits: 3, faculty: 'Mr. Karuppasamy S', email: 'karuppasamys.tf@iiitt.ac.in', phone: '9655114806' },
+  { code: 'PH1101', name: 'Physics', shortName: 'Physics', slot: 'B', credits: 3, faculty: 'Dr. K. Kamakshi', email: 'kamakshik@iiitt.ac.in', phone: '8978163865' },
+  { code: 'CS1101', name: 'Introduction to Computer Programming', shortName: 'Computer Prog.', slot: 'C', credits: 3, faculty: 'Dr. Anoop Jacob Thomas', email: 'anoopjt@iiitt.ac.in', phone: '7696265939' },
+  { code: 'ME1101', name: 'Engineering Graphics', shortName: 'Engineering Graphics', slot: 'D', credits: 2, faculty: 'Dr. Velmurugan C', email: 'velmuruganc@iiitt.ac.in', phone: '9943022961' },
+  { code: 'EC1103', name: 'Introduction to Electronics Engineering', shortName: 'Electronics Engg.', slot: 'E', credits: 3, faculty: 'Dr. T. Devashena', email: 'tdevashena@gmail.com', phone: '9843285927' },
+  { code: 'PH1102', name: 'Physics Laboratory', shortName: 'Physics Lab', slot: 'F', credits: 2, faculty: 'Dr. K. Kamakshi', email: 'kamakshik@iiitt.ac.in', phone: '8978163865' },
+  { code: 'CS1102', name: 'Introduction to Computer Programming Laboratory', shortName: 'Programming Lab', slot: 'G', credits: 2, faculty: 'Dr. K. Jayasri', email: 'jayasrik.tf@iiitt.ac.in', phone: '6380873082' },
+  { code: 'HM1102', name: 'NSS / NCC / Emotional Intelligence and Well-being', shortName: 'NSS / NCC / Well-being', slot: 'H', credits: 0, faculty: 'Dr. B. Ravi', email: 'ravib@iiitt.ac.in', phone: '9849882720' },
+]
+
+export const FIRST_YEAR_TIMETABLES: Record<'11' | '12' | '13' | '14', Record<string, Slot[]>> = {
   '11': {
-    MON: [L('09:20', '10:10', 'CS1101', 'LH-101'), { ...LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), batch: '1' }, LAB('14:00', '16:50', 'ME1101', 'Drawing Hall')],
-    TUE: [{ ...LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), batch: '2' }, L('14:00', '14:50', 'MA1103', 'LH-101'), L('14:50', '16:50', 'EC1103', 'LH-101')],
-    WED: [L('09:20', '10:10', 'EC1103', 'LH-101'), LAB('10:10', '13:00', 'CS1102', 'CS Lab'), L('14:00', '14:50', 'MA1103', 'LH-101'), L('14:50', '15:40', 'PH1101', 'LH-101')],
-    THU: [L('09:20', '10:10', 'MA1103', 'LH-101'), L('10:10', '11:00', 'ME1101', 'LH-101'), L('11:20', '12:10', 'CS1101', 'LH-101'), L('12:10', '13:00', 'EC1103', 'LH-101'), L('14:00', '14:50', 'PH1101', 'LH-101')],
-    FRI: [L('09:20', '10:10', 'CS1101', 'LH-101'), { ...LAB('10:10', '13:00', 'PH1102', 'Physics Lab'), batch: '3' }, L('14:00', '14:50', 'PH1101', 'LH-101'), { start: '14:50', end: '16:50', code: 'HM1102', kind: 'Tutorial', room: 'Campus' }],
+    MON: [
+      L('09:20', '10:10', 'CS1101', 'LH-101'),
+      LAB('10:10', '11:00', 'PH1102', 'Physics Lab'),
+      LAB('11:20', '12:10', 'PH1102', 'Physics Lab'),
+      LAB('12:10', '13:00', 'PH1102', 'Physics Lab'),
+      LAB('14:00', '14:50', 'ME1101', 'Drawing Hall'),
+      LAB('14:50', '15:40', 'ME1101', 'Drawing Hall'),
+      LAB('16:00', '16:50', 'ME1101', 'Drawing Hall'),
+    ],
+    TUE: [
+      LAB('10:10', '11:00', 'PH1102', 'Physics Lab'),
+      LAB('11:20', '12:10', 'PH1102', 'Physics Lab'),
+      LAB('12:10', '13:00', 'PH1102', 'Physics Lab'),
+      L('14:00', '14:50', 'MA1103', 'LH-101'),
+      L('14:50', '15:40', 'EC1103', 'LH-101'),
+      L('16:00', '16:50', 'EC1103', 'LH-101'),
+    ],
+    WED: [
+      L('09:20', '10:10', 'EC1103', 'LH-101'),
+      LAB('10:10', '11:00', 'CS1102', 'CS Lab'),
+      LAB('11:20', '12:10', 'CS1102', 'CS Lab'),
+      LAB('12:10', '13:00', 'CS1102', 'CS Lab'),
+      L('14:00', '14:50', 'MA1103', 'LH-101'),
+      L('14:50', '15:40', 'PH1101', 'LH-101'),
+    ],
+    THU: [
+      L('09:20', '10:10', 'MA1103', 'LH-101'),
+      L('10:10', '11:00', 'ME1101', 'LH-101'),
+      L('11:20', '12:10', 'CS1101', 'LH-101'),
+      L('12:10', '13:00', 'EC1103', 'LH-101'),
+      L('14:00', '14:50', 'PH1101', 'LH-101'),
+    ],
+    FRI: [
+      L('09:20', '10:10', 'CS1101', 'LH-101'),
+      LAB('10:10', '11:00', 'PH1102', 'Physics Lab'),
+      LAB('11:20', '12:10', 'PH1102', 'Physics Lab'),
+      LAB('12:10', '13:00', 'PH1102', 'Physics Lab'),
+      L('14:00', '14:50', 'PH1101', 'LH-101'),
+      { start: '14:50', end: '15:40', code: 'HM1102', kind: 'Tutorial', room: 'Campus' },
+      { start: '16:00', end: '16:50', code: 'HM1102', kind: 'Tutorial', room: 'Campus' },
+    ],
     SAT: [],
   },
   '12': {
@@ -200,16 +279,9 @@ export const FIRST_YEAR_TIMETABLES: Record<'11' | '12' | '13' | '14', Record<str
   },
 }
 
-export function timetableForUser(branchCode?: string, semester?: string, rollOrEmail?: string | null): Record<string, Slot[]> {
+export function timetableForUser(branchCode?: string, semester?: string, _rollOrEmail?: string | null): Record<string, Slot[]> {
   if (semester === 'I' && (branchCode === '11' || branchCode === '12' || branchCode === '13' || branchCode === '14')) {
-    const base = FIRST_YEAR_TIMETABLES[branchCode]
-    const batch = inferLabBatchFromRoll(rollOrEmail)
-    if (!batch) return base
-    const filtered: Record<string, Slot[]> = {}
-    for (const d of DAYS) {
-      filtered[d] = (base[d] || []).filter((slot) => !slot.batch || slot.batch === batch)
-    }
-    return filtered
+    return FIRST_YEAR_TIMETABLES[branchCode]
   }
   return TIMETABLE
 }
