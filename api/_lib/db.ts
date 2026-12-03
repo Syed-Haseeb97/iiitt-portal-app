@@ -167,6 +167,26 @@ async function runMigrationsAndSeed() {
   await sql`CREATE INDEX IF NOT EXISTS idx_notices_event ON notices (event_at, notified_24h_at)`;
 
   await sql`
+    CREATE TABLE IF NOT EXISTS deadlines (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('Exam', 'Record Submission', 'Assignment', 'General')),
+      course_code TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      due_at TIMESTAMPTZ NOT NULL,
+      target_branch TEXT NOT NULL,
+      author_id TEXT NOT NULL,
+      author_name TEXT NOT NULL,
+      author_role TEXT NOT NULL,
+      owner_role TEXT NOT NULL,
+      notified_instant_at TIMESTAMPTZ,
+      notified_24h_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_deadlines_due ON deadlines (due_at, notified_24h_at)`;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS audit_events (
       id TEXT PRIMARY KEY,
       actor TEXT NOT NULL,

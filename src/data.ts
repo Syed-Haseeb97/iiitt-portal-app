@@ -363,7 +363,23 @@ export type Notice = {
   createdAt?: string
 }
 export const CATEGORIES: Category[] = ['Academic', 'Exam', 'CR Updates']
-export const TARGETS = ['CSE, SEM IV', 'All CSE', 'ECE, SEM IV', 'All Branches']
+export const TARGETS = ['CSE, SEM I', 'CSE, SEM IV', 'All CSE', 'All Branches']
+
+export type DeadlineKind = 'Exam' | 'Record Submission' | 'Assignment' | 'General'
+export const DEADLINE_KINDS: DeadlineKind[] = ['Exam', 'Record Submission', 'Assignment', 'General']
+export type Deadline = {
+  id: string
+  title: string
+  kind: DeadlineKind
+  courseCode?: string
+  notes?: string
+  dueAt: string
+  target: string
+  author: string
+  authorRole: 'Admin' | 'Lecturer' | 'CR'
+  owner: Role | null
+  createdAt?: string
+}
 
 export const NOTICES: Notice[] = [
   { id: 'n1', title: 'End-semester exam timetable released', body: 'The end-semester examination schedule for the even semester 2025–26 is now live on the academic office board. Exams commence on 28 April. Students with attendance shortage will not be issued hall tickets without condonation approval.', category: 'Exam', author: 'Examination Cell', authorRole: 'Admin', owner: 'admin', time: '2h ago', target: 'All Branches' },

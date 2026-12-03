@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { CATEGORIES, TARGETS, type Category, type Notice } from '../data'
+import { TARGETS, type Category, type Notice } from '../data'
 import { useApp } from '../store'
-import { Button, Chip, EmptyState, Eyebrow, Field, Header, Icon, Input, Modal, Pill, Screen, Segmented, Select, Sheet, Skeleton, Spinner, Textarea, cn, useLoading } from '../ui'
+import { Button, Chip, EmptyState, Field, Header, Icon, Input, Modal, Pill, Screen, Segmented, Select, Sheet, Skeleton, Spinner, Textarea, cn, useLoading } from '../ui'
 
-const catTone = { Academic: 'outline', Exam: 'risk', 'CR Updates': 'warn' } as const
-const catColor = { Academic: 'text-graphite', Exam: 'text-risk', 'CR Updates': 'text-warn' } as const
+const NOTICE_FILTERS = ['All', 'Academics'] as const
+type NoticeFilter = (typeof NOTICE_FILTERS)[number]
 
 function formatEventDate(iso?: string | null) {
   if (!iso) return null
@@ -17,15 +17,14 @@ export function Notices() {
   const { role, activeMe, notices, publishNotice, editNotice, removeNotice, toast } = useApp()
   const loading = useLoading(550, 'notices')
   const [sheetLoading, setSheetLoading] = useState(false)
-  const [filter, setFilter] = useState<'All' | Category | 'Mine'>('All')
+  const [filter, setFilter] = useState<NoticeFilter>('All')
   const [composer, setComposer] = useState<Notice | 'new' | null>(null)
   const [del, setDel] = useState<Notice | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const open = notices.find((notice) => notice.id === openId)
   const canPost = role !== 'student'
   const canEdit = (n: Notice) => role === 'admin' || n.owner === role
-  const filters: ('All' | Category | 'Mine')[] = ['All', 'Academic', 'Exam', 'CR Updates', ...(canPost ? (['Mine'] as const) : [])]
-  const list = notices.filter((n) => (filter === 'All' ? true : filter === 'Mine' ? n.owner === role : n.category === filter))
+  const list = notices.filter((n) => (filter === 'All' ? true : n.category === 'Academic'))
 
   return (
     <Screen>
@@ -36,7 +35,7 @@ export function Notices() {
       />
       <div className="px-5 pb-8">
         <div className="-mx-5 mb-4 flex gap-2 overflow-x-auto px-5 no-scrollbar" role="group" aria-label="Filter notices">
-          {filters.map((f) => <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>{f}</Chip>)}
+          {NOTICE_FILTERS.map((f) => <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>{f}</Chip>)}
         </div>
         {loading ? (
           <div className="space-y-3" aria-busy="true">
@@ -49,7 +48,7 @@ export function Notices() {
             ))}
           </div>
         ) : list.length === 0 ? (
-          <div className="-mx-5"><EmptyState icon="bell" title="No notices" body={filter === 'Mine' ? 'You have not published any notices yet.' : 'Nothing has been posted here yet.'} /></div>
+          <div className="-mx-5"><EmptyState icon="bell" title="No notices" body="Nothing has been posted here yet." /></div>
         ) : (
           <ul className="space-y-3">
             {list.map((n) => {
@@ -58,7 +57,7 @@ export function Notices() {
                 <li key={n.id}>
                   <button type="button" onClick={() => { setOpenId(n.id); setSheetLoading(true); setTimeout(() => setSheetLoading(false), 380) }} className="w-full rounded-[var(--radius-card)] border border-hair bg-card px-4 py-4 text-left shadow-[0_6px_20px_-8px_rgba(0,0,0,0.8)] transition-colors hover:border-graphite">
                     <span className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className={cn('font-medium', catColor[n.category])}>{n.category}</span>
+                      <span className="font-medium text-graphite">{n.category === 'Academic' ? 'Academics' : 'General'}</span>
                       <span className="text-graphite">{n.time}</span>
                     </span>
                     <span className="mt-1 block text-[14.5px] font-semibold leading-snug">{n.title}</span>
@@ -76,13 +75,12 @@ export function Notices() {
       </div>
 
       {open && (
-        <Sheet eyebrow={`${open.category}, ${open.time}`} title={open.title} onClose={() => setOpenId(null)}>
+        <Sheet eyebrow={`${open.category === 'Academic' ? 'Academics' : 'General'}, ${open.time}`} title={open.title} onClose={() => setOpenId(null)}>
           {sheetLoading ? <Spinner label="Opening notice…" /> : (
           <div className="space-y-4 py-2">
             <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{open.body}</p>
             <div className="flex flex-wrap items-center gap-2 border-t border-hair pt-4">
-              <span className="text-[13px] text-graphite">{open.author}, {open.authorRole}</span>
-              <Pill tone={catTone[open.category]}>{open.target}</Pill>
+              <span className="text-[13px] text-graphite">{open.author}</span>
               {open.eventAt && <Pill tone="safe">24h alert · {formatEventDate(open.eventAt)}</Pill>}
             </div>
             {canEdit(open) && canPost && (
@@ -155,7 +153,7 @@ function Composer({
 }) {
   const { role } = useApp()
   const [title, setTitle] = useState(existing?.title ?? '')
-  const [category, setCategory] = useState<Category>(existing?.category ?? (role === 'cr' ? 'CR Updates' : 'Academic'))
+  const [category, setCategory] = useState<Category>(existing?.category === 'Academic' ? 'Academic' : 'CR Updates')
   const [target, setTarget] = useState(existing?.target ?? TARGETS[0])
   const [body, setBody] = useState(existing?.body ?? '')
   const [eventLocal, setEventLocal] = useState(toLocalDatetimeInput(existing?.eventAt))
@@ -175,10 +173,17 @@ function Composer({
     <Sheet onClose={onClose} eyebrow={role === 'cr' ? 'CR notice composer' : 'Notice composer'} title={existing ? <>Edit <span className="italic">notice</span></> : <>New <span className="italic">notice</span></>} footer={(close) => <Button size="lg" className="w-full" disabled={saving} onClick={() => submit(close)}><Icon name="check" size={18} />{saving ? 'Publishing…' : existing ? 'Save changes' : 'Publish notice'}</Button>}>
       <div className="space-y-5 pt-1">
         <Field label="Title"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Lab record submission moved" className={cn(err && !title.trim() && 'border-risk')} /></Field>
-        <Field label="Category">
-          <Segmented value={category} onChange={setCategory} options={CATEGORIES.map((c) => ({ value: c, label: c }))} />
+        <Field label="Section">
+          <Segmented
+            value={category}
+            onChange={(v) => setCategory(v as Category)}
+            options={[
+              { value: 'CR Updates', label: 'General' },
+              { value: 'Academic', label: 'Academics' },
+            ]}
+          />
         </Field>
-        <Field label="Target batch / branch"><Select value={target} onChange={setTarget} options={TARGETS} /></Field>
+        {role !== 'cr' && <Field label="Target batch / branch"><Select value={target} onChange={setTarget} options={TARGETS} /></Field>}
         <Field label="Event / deadline (optional · 24h reminder)">
           <Input type="datetime-local" value={eventLocal} onChange={(e) => setEventLocal(e.target.value)} className="font-mono" />
         </Field>

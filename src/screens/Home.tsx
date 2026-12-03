@@ -25,7 +25,7 @@ function SectionHead({ title, action }: { title: string; action?: React.ReactNod
 }
 
 export function Home() {
-  const { role, setTab, subjects, activeMe, avatarUrl, user, ledgerByCourse } = useApp()
+  const { role, setTab, go, subjects, deadlines, activeMe, avatarUrl, user, ledgerByCourse } = useApp()
   const loading = useLoading(550, 'home')
   const [open, setOpen] = useState<Subject | null>(null)
   const [nowMins, setNowMins] = useState(() => getISTMinutesNow())
@@ -41,6 +41,8 @@ export function Home() {
   const tone = T === 0 ? 'safe' : statusOf(pct)
   const todayKey = getISTTodayKey()
   const today = timetableForUser(user?.branchCode, activeMe.sem, activeMe.roll)[todayKey] || []
+  const upcomingDeadlines = deadlines.filter((d) => new Date(d.dueAt).getTime() >= Date.now())
+  const nextDeadline = upcomingDeadlines[0] ?? deadlines[0] ?? null
   const ranked = [...subjects].sort((a, b) => pctOf(a.attended, a.total) - pctOf(b.attended, b.total))
   const isStudent = role === 'student' || role === 'cr'
   const isDefaultName = /^(Student|CR)\s+\d+/i.test(activeMe.name)
@@ -96,6 +98,42 @@ export function Home() {
                 <dd className="mt-0.5 text-[18px] font-semibold">{T}</dd>
               </div>
             </dl>
+          </section>
+
+          {/* Deadlines */}
+          <section>
+            <SectionHead
+              title="Deadlines"
+              action={<button onClick={() => go({ name: 'deadlines' })} className="flex h-11 items-center gap-0.5 text-[13px] font-medium text-accent">All deadlines<Icon name="right" size={15} /></button>}
+            />
+            <button
+              type="button"
+              onClick={() => go({ name: 'deadlines' })}
+              className="flex w-full items-center justify-between gap-4 rounded-[20px] bg-card p-4 text-left transition-colors hover:bg-sunk"
+            >
+              <div className="min-w-0 flex-1">
+                {nextDeadline ? (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-sunk px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">{nextDeadline.kind}</span>
+                      <span className="font-mono text-[11px] text-graphite">
+                        {new Date(nextDeadline.dueAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 truncate text-[14.5px] font-semibold">{nextDeadline.title}</div>
+                    <div className="mt-0.5 text-[12px] text-graphite">
+                      {upcomingDeadlines.length > 1 ? `${upcomingDeadlines.length} upcoming deadlines` : 'Tap to view all exams, records & assignments'}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-[14.5px] font-semibold">No upcoming deadlines</div>
+                    <div className="mt-0.5 text-[12px] text-graphite">Exams, record submissions &amp; assignments appear here</div>
+                  </>
+                )}
+              </div>
+              <Icon name="right" size={18} className="shrink-0 text-graphite" />
+            </button>
           </section>
 
           {/* Today */}

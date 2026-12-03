@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { setCors } from './_lib/auth.js';
 
-export const LATEST_APP_VERSION = '1.3.0';
-export const LATEST_VERSION_CODE = 4;
+export const LATEST_APP_VERSION = '1.4.0';
+export const LATEST_VERSION_CODE = 5;
 export const MIN_SUPPORTED_CODE = 1;
 export const APK_DOWNLOAD_URL = 'https://github.com/Syed-Haseeb97/iiitt-portal-app/releases/latest/download/IIITT-Student-Portal.apk';
 
@@ -16,6 +16,6 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     latestVersionCode: LATEST_VERSION_CODE,
     minSupportedCode: MIN_SUPPORTED_CODE,
     apkUrl: APK_DOWNLOAD_URL,
-    releaseNotes: 'Profile editing (DB-saved name, on-device profile photo, locked roll number), native PDF download, and Sem I timetable with faculty directory.',
+    releaseNotes: 'New Deadlines tracker on Home (Exams, Record Submissions, Assignments), simplified Notices (All & Academics), and streamlined CR posting.',
   });
 }

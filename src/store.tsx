@@ -11,6 +11,8 @@ import {
   NOW_LABEL,
   type AuditRow,
   type Correction,
+  type Deadline,
+  type DeadlineKind,
   type LedgerRow,
   type Notice,
   type Role,
@@ -28,7 +30,10 @@ import { APP_VERSION_CODE, type VersionCheckResult } from './lib/version'
 
 export type Phase = 'splash' | 'signin' | 'inbox' | 'app'
 export type Tab = 'home' | 'timetable' | 'notices' | 'profile'
-export type Route = { name: 'rollcall'; sessionId: string } | { name: 'admin'; page: 'roster' | 'staff' | 'corrections' | 'academic' | 'audit' }
+export type Route =
+  | { name: 'rollcall'; sessionId: string }
+  | { name: 'deadlines' }
+  | { name: 'admin'; page: 'roster' | 'staff' | 'corrections' | 'academic' | 'audit' }
 export type Toast = { id: number; msg: string; tone: 'ok' | 'info' | 'warn' }
 const AUDIT_ACTOR: Record<Role, string> = { student: '241101', cr: '241120', lecturer: 'FAC-0417', admin: 'ADM-0102' }
 
@@ -49,6 +54,7 @@ function useApp_() {
   const [subjects, setSubjects] = useState<Subject[]>(SUBJECTS)
   const [ledgerByCourse, setLedgerByCourse] = useState<Record<string, LedgerRow[]>>({})
   const [notices, setNotices] = useState<Notice[]>(NOTICES)
+  const [deadlines, setDeadlines] = useState<Deadline[]>([])
   const [sessions, setSessions] = useState<Session[]>(SESSIONS)
   const [audit, setAudit] = useState<AuditRow[]>(AUDIT)
   const [corrections, setCorrections] = useState<Correction[]>(CORRECTIONS)
@@ -82,9 +88,10 @@ function useApp_() {
   }, [role, user])
 
   const refreshPortalData = useCallback(async (activeRole: Role) => {
-    const [dashRes, noticesRes, sessRes] = await Promise.allSettled([
+    const [dashRes, noticesRes, dlRes, sessRes] = await Promise.allSettled([
       apiFetch<{ subjects: Subject[]; ledgerByCourse: Record<string, LedgerRow[]> }>('/api/dashboard'),
       apiFetch<{ notices: Notice[] }>('/api/notices'),
+      apiFetch<{ deadlines: Deadline[] }>('/api/deadlines'),
       apiFetch<{ sessions: Session[]; students: Student[] }>('/api/sessions'),
     ])
 
@@ -97,6 +104,9 @@ function useApp_() {
       syncNoticeNotifications(noticesRes.value.notices, prefs.notices, (alertMsg) => {
         toast(alertMsg, 'info')
       })
+    }
+    if (dlRes.status === 'fulfilled') {
+      setDeadlines(dlRes.value.deadlines || [])
     }
     if (sessRes.status === 'fulfilled') {
       if (sessRes.value.sessions?.length) setSessions(sessRes.value.sessions)
@@ -221,6 +231,36 @@ function useApp_() {
     setNotices((prev) => prev.filter((x) => x.id !== n.id))
     log('NOTICE', `Deleted: ${n.title}`)
     toast('Notice deleted', 'info')
+  }
+
+  const publishDeadline = async (payload: { title: string; kind: DeadlineKind; courseCode?: string; notes?: string; dueAt: string; target?: string }) => {
+    const res = await apiFetch<{ ok: boolean; deadline: Deadline }>('/api/deadlines', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    setDeadlines((prev) => [...prev, res.deadline].sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()))
+    log('DEADLINE', `${res.deadline.kind}: ${res.deadline.title}`)
+    toast('Deadline posted')
+  }
+
+  const editDeadline = async (payload: { id: string; title: string; kind: DeadlineKind; courseCode?: string; notes?: string; dueAt: string; target?: string }) => {
+    await apiFetch('/api/deadlines', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+    setDeadlines((prev) =>
+      prev
+        .map((d) => (d.id === payload.id ? { ...d, ...payload } : d))
+        .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()),
+    )
+    toast('Deadline updated')
+  }
+
+  const removeDeadline = async (d: Deadline) => {
+    await apiFetch(`/api/deadlines?id=${encodeURIComponent(d.id)}`, { method: 'DELETE' })
+    setDeadlines((prev) => prev.filter((x) => x.id !== d.id))
+    log('DEADLINE', `Deleted: ${d.title}`)
+    toast('Deadline deleted', 'info')
   }
 
   const setPrefs = (updater: React.SetStateAction<typeof prefs>) => {
@@ -350,6 +390,10 @@ function useApp_() {
     publishNotice,
     editNotice,
     removeNotice,
+    deadlines,
+    publishDeadline,
+    editDeadline,
+    removeDeadline,
     sessions,
     setSessions,
     audit,

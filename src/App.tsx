@@ -7,6 +7,7 @@ import { Button, Icon, Modal, OverlayContext, cn, consumeBackHandler } from './u
 import { Inbox, SignIn, Splash } from './screens/Onboarding'
 import { Landing } from './screens/Landing'
 import { Home } from './screens/Home'
+import { Deadlines } from './screens/Deadlines'
 import { Timetable } from './screens/Timetable'
 import { Notices } from './screens/Notices'
 import { Profile } from './screens/Profile'
@@ -27,6 +28,7 @@ function Shell() {
 
   let body
   if (route?.name === 'rollcall') body = <RollCall key={route.sessionId} sessionId={route.sessionId} />
+  else if (route?.name === 'deadlines') body = <Deadlines />
   else if (route?.name === 'admin') body = <AdminPage key={route.page} page={route.page} />
   else if (tab === 'home') body = role === 'lecturer' ? <LecturerHome /> : role === 'admin' ? <AdminHome /> : <Home />
   else if (tab === 'timetable') body = <Timetable />

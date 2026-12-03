@@ -45,6 +45,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       remindersSent += pushRes.sent;
     }
 
+    // 1b. Send 24-hour prior push notifications for upcoming deadlines
+    const dueDeadlines = await sql`
+      SELECT id, title, kind, course_code, target_branch
+      FROM deadlines
+      WHERE notified_24h_at IS NULL
+        AND due_at > NOW()
+        AND due_at <= NOW() + INTERVAL '24 hours'
+    `;
+
+    for (const d of dueDeadlines) {
+      const prefix = d.course_code ? `${d.course_code}: ` : '';
+      const pushRes = await broadcastPushNotification({
+        title: `24h Deadline · ${d.kind}`,
+        body: `${prefix}${d.title} is due within 24 hours.`,
+        noticeId: String(d.id),
+        targetBranch: String(d.target_branch),
+        kind: 'reminder_24h',
+      });
+      await sql`UPDATE deadlines SET notified_24h_at = NOW() WHERE id = ${d.id}`;
+      remindersSent += pushRes.sent;
+    }
+
     // 2. Send Daily Telemetry Summary Digest to Discord once per IST calendar day
     const istDate = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
     const alreadySent = await sql`SELECT day_date FROM telemetry_daily_log WHERE day_date = ${istDate}`;
