@@ -26,8 +26,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const sql = getSql();
 
   if (req.method === 'GET') {
+    await sql`DELETE FROM notices WHERE auto_delete_after_due = TRUE AND event_at IS NOT NULL AND event_at < NOW()`;
     const rows = await sql`
-      SELECT id, title, body, category, target_branch, author_name, author_role, owner_role, event_at, created_at
+      SELECT id, title, body, category, target_branch, author_name, author_role, owner_role, event_at, auto_delete_after_due, created_at
       FROM notices
       ORDER BY created_at DESC
       LIMIT 100
@@ -47,6 +48,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       authorRole: r.author_role,
       owner: r.owner_role,
       eventAt: r.event_at ? new Date(r.event_at).toISOString() : null,
+      autoDeleteAfterDue: Boolean(r.auto_delete_after_due),
       createdAt: new Date(r.created_at).toISOString(),
       time: formatRelativeTime(String(r.created_at)),
     }));
@@ -60,12 +62,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (req.method === 'POST') {
-    const body = (req.body as { title?: string; body?: string; category?: string; target?: string; eventAt?: string | null }) || {};
+    const body = (req.body as { title?: string; body?: string; category?: string; target?: string; eventAt?: string | null; autoDeleteAfterDue?: boolean }) || {};
     const title = String(body.title || '').trim();
     const content = String(body.body || '').trim();
     const category = ['Academic', 'Exam', 'CR Updates'].includes(String(body.category)) ? String(body.category) : 'CR Updates';
     const target = user.role === 'cr' ? defaultTargetForUser(user) : String(body.target || 'CSE, SEM I').trim();
     const eventAt = body.eventAt ? new Date(body.eventAt).toISOString() : null;
+    const autoDeleteAfterDue = Boolean(body.autoDeleteAfterDue && eventAt);
 
     if (!title || !content) {
       return res.status(400).json({ error: 'Notice title and message are required.' });
@@ -76,8 +79,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const authorName = user.role === 'cr' && !user.name.includes('(CR)') ? `${user.name} (CR)` : user.name;
 
     await sql`
-      INSERT INTO notices (id, title, body, category, target_branch, author_id, author_name, author_role, owner_role, event_at, notified_instant_at)
-      VALUES (${id}, ${title}, ${content}, ${category}, ${target}, ${user.id}, ${authorName}, ${authorRole}, ${user.role}, ${eventAt}, NOW())
+      INSERT INTO notices (id, title, body, category, target_branch, author_id, author_name, author_role, owner_role, event_at, auto_delete_after_due, notified_instant_at)
+      VALUES (${id}, ${title}, ${content}, ${category}, ${target}, ${user.id}, ${authorName}, ${authorRole}, ${user.role}, ${eventAt}, ${autoDeleteAfterDue}, NOW())
     `;
 
     await sql`

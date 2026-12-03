@@ -3,7 +3,7 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { type Role } from '../data'
 import { apiFetch } from '../lib/api'
-import { resizeImageToAvatar } from '../lib/avatar'
+import { readImageDataUrl, renderCroppedAvatar } from '../lib/avatar'
 import { APP_VERSION, APP_VERSION_CODE, type VersionCheckResult } from '../lib/version'
 import { useApp } from '../store'
 import { Button, Card, Eyebrow, Field, Header, Icon, Input, Modal, Pill, Screen, SectionTitle, Sheet, Toggle, cn } from '../ui'
@@ -237,6 +237,11 @@ function EditProfileSheet({
 }) {
   const [name, setName] = useState(initialName)
   const [avatarDraft, setAvatarDraft] = useState<string | null | undefined>(undefined)
+  const [rawImage, setRawImage] = useState<{ dataUrl: string; width: number; height: number } | null>(null)
+  const [zoom, setZoom] = useState(1)
+  const [panX, setPanX] = useState(0)
+  const [panY, setPanY] = useState(0)
+  const dragStart = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
   const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const preview = avatarDraft === undefined ? initialAvatar : avatarDraft
@@ -245,8 +250,12 @@ function EditProfileSheet({
     const file = e.target.files?.[0]
     if (!file) return
     try {
-      const resized = await resizeImageToAvatar(file, 256)
-      setAvatarDraft(resized)
+      const loaded = await readImageDataUrl(file)
+      setRawImage(loaded)
+      setZoom(1)
+      setPanX(0)
+      setPanY(0)
+      setAvatarDraft(undefined)
     } catch {
       onToast('Could not load selected photo', 'warn')
     } finally {
@@ -267,9 +276,13 @@ function EditProfileSheet({
           onClick={async () => {
             setSaving(true)
             try {
+              let finalAvatar = avatarDraft
+              if (rawImage) {
+                finalAvatar = await renderCroppedAvatar(rawImage.dataUrl, zoom, panX, panY, 256)
+              }
               await onSave({
                 name: name.trim(),
-                avatarDataUrl: avatarDraft,
+                avatarDataUrl: finalAvatar,
               })
               close()
             } catch (err: unknown) {
@@ -284,33 +297,87 @@ function EditProfileSheet({
       )}
     >
       <div className="space-y-5 pt-1">
-        {/* Local-only Profile Picture */}
-        <div className="flex items-center gap-4 rounded-[20px] border border-hair bg-card p-4">
-          <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-accent/35 bg-accent-bg font-mono text-[19px] font-medium text-accent">
-            {preview ? <img src={preview} alt="Profile preview" className="h-full w-full object-cover" /> : initials}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="inline-flex h-9 items-center rounded-full bg-accent px-3.5 text-[12px] font-semibold text-accent-ink"
-              >
-                {preview ? 'Change photo' : 'Upload photo'}
-              </button>
-              {preview && (
+        {/* Local-only Profile Picture + Instagram-style Crop & Adjust */}
+        <div className="rounded-[20px] border border-hair bg-card p-4 space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-accent/35 bg-accent-bg font-mono text-[19px] font-medium text-accent">
+              {preview && !rawImage ? <img src={preview} alt="Profile preview" className="h-full w-full object-cover" /> : initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => setAvatarDraft(null)}
-                  className="inline-flex h-9 items-center rounded-full border border-hair bg-paper px-3.5 text-[12px] font-medium text-risk"
+                  onClick={() => fileRef.current?.click()}
+                  className="inline-flex h-9 items-center rounded-full bg-accent px-3.5 text-[12px] font-semibold text-accent-ink"
                 >
-                  Remove
+                  {preview || rawImage ? 'Change photo' : 'Upload photo'}
                 </button>
-              )}
+                {(preview || rawImage) && (
+                  <button
+                    type="button"
+                    onClick={() => { setRawImage(null); setAvatarDraft(null) }}
+                    className="inline-flex h-9 items-center rounded-full border border-hair bg-paper px-3.5 text-[12px] font-medium text-risk"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              <p className="mt-1.5 text-[11.5px] text-graphite">Stored only on your phone — never uploaded.</p>
+              <input ref={fileRef} type="file" accept="image/*" onChange={onPickFile} className="hidden" />
             </div>
-            <p className="mt-1.5 text-[11.5px] text-graphite">Stored only on your phone — never uploaded.</p>
-            <input ref={fileRef} type="file" accept="image/*" onChange={onPickFile} className="hidden" />
           </div>
+
+          {rawImage && (
+            <div className="space-y-3 border-t border-hair pt-3">
+              <div className="flex items-center justify-between">
+                <Eyebrow>Adjust &amp; crop (drag to move)</Eyebrow>
+                <button type="button" onClick={() => { setZoom(1); setPanX(0); setPanY(0) }} className="font-mono text-[10.5px] text-accent">Reset</button>
+              </div>
+              <div
+                className="relative mx-auto size-52 touch-none overflow-hidden rounded-2xl border border-hair bg-outer select-none"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  dragStart.current = { x: e.clientX, y: e.clientY, px: panX, py: panY }
+                }}
+                onPointerMove={(e) => {
+                  if (!dragStart.current) return
+                  const dx = (e.clientX - dragStart.current.x) / 90
+                  const dy = (e.clientY - dragStart.current.y) / 90
+                  setPanX(Math.max(-1, Math.min(1, dragStart.current.px + dx)))
+                  setPanY(Math.max(-1, Math.min(1, dragStart.current.py + dy)))
+                }}
+                onPointerUp={() => { dragStart.current = null }}
+                onPointerCancel={() => { dragStart.current = null }}
+              >
+                <img
+                  src={rawImage.dataUrl}
+                  alt="Crop preview"
+                  draggable={false}
+                  className="pointer-events-none h-full w-full object-cover"
+                  style={{
+                    transform: `translate(${panX * 28}%, ${panY * 28}%) scale(${zoom})`,
+                    transformOrigin: 'center center',
+                  }}
+                />
+                {/* Circular Instagram-style crop guide */}
+                <div className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-accent/85 shadow-[0_0_0_999px_rgba(0,0,0,0.45)]" />
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-[10.5px] uppercase tracking-wider text-graphite">Zoom</span>
+                <input
+                  type="range"
+                  min="1"
+                  max="3"
+                  step="0.05"
+                  value={zoom}
+                  onChange={(e) => setZoom(Number(e.target.value))}
+                  className="flex-1 accent-accent"
+                  aria-label="Zoom profile photo"
+                />
+                <span className="w-10 text-right font-mono text-[11px] text-ink">{zoom.toFixed(1)}×</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Editable Name */}

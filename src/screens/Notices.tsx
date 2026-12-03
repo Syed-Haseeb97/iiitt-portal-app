@@ -149,7 +149,7 @@ function Composer({
   authorName: string
   existing: Notice | null
   onClose: () => void
-  onSave: (p: { title: string; body: string; category: Category; target: string; eventAt: string | null }) => Promise<void>
+  onSave: (p: { title: string; body: string; category: Category; target: string; eventAt: string | null; autoDeleteAfterDue?: boolean }) => Promise<void>
 }) {
   const { role } = useApp()
   const [title, setTitle] = useState(existing?.title ?? '')
@@ -157,6 +157,7 @@ function Composer({
   const [target, setTarget] = useState(existing?.target ?? TARGETS[0])
   const [body, setBody] = useState(existing?.body ?? '')
   const [eventLocal, setEventLocal] = useState(toLocalDatetimeInput(existing?.eventAt))
+  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(true)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState(false)
 
@@ -164,7 +165,7 @@ function Composer({
     if (!title.trim() || !body.trim() || saving) return setErr(true)
     setSaving(true)
     const eventAt = eventLocal ? new Date(eventLocal).toISOString() : null
-    await onSave({ title: title.trim(), body: body.trim(), category, target, eventAt })
+    await onSave({ title: title.trim(), body: body.trim(), category, target, eventAt, autoDeleteAfterDue: Boolean(eventAt && autoDeleteAfterDue) })
     setSaving(false)
     close()
   }
@@ -187,6 +188,20 @@ function Composer({
         <Field label="Event / deadline (optional · 24h reminder)">
           <Input type="datetime-local" value={eventLocal} onChange={(e) => setEventLocal(e.target.value)} className="font-mono" />
         </Field>
+        {eventLocal && (
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-hair bg-card p-3.5">
+            <input
+              type="checkbox"
+              checked={autoDeleteAfterDue}
+              onChange={(e) => setAutoDeleteAfterDue(e.target.checked)}
+              className="mt-0.5 size-4 accent-accent"
+            />
+            <span className="text-[13px] leading-snug">
+              <span className="block font-medium text-ink">Delete automatically after deadline</span>
+              <span className="block text-[11.5px] text-graphite">Frees database storage once the deadline passes.</span>
+            </span>
+          </label>
+        )}
         <Field label="Message"><Textarea rows={5} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a clear, concise announcement…" className={cn(err && !body.trim() && 'border-risk')} /></Field>
         {err && <p className="font-mono text-[11px] uppercase tracking-wider text-risk">Title and message are required</p>}
         <p className="font-mono text-[10px] uppercase tracking-wider text-graphite">Posting as {authorName}</p>

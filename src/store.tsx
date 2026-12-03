@@ -206,7 +206,7 @@ function useApp_() {
     return res.user
   }
 
-  const publishNotice = async (payload: { title: string; body: string; category: string; target: string; eventAt?: string | null }) => {
+  const publishNotice = async (payload: { title: string; body: string; category: string; target: string; eventAt?: string | null; autoDeleteAfterDue?: boolean }) => {
     const res = await apiFetch<{ ok: boolean; notice: Notice; pushSent?: number }>('/api/notices', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -217,7 +217,7 @@ function useApp_() {
     toast(`Notice published to ${res.notice.target}`)
   }
 
-  const editNotice = async (payload: { id: string; title: string; body: string; category: string; target: string; eventAt?: string | null }) => {
+  const editNotice = async (payload: { id: string; title: string; body: string; category: string; target: string; eventAt?: string | null; autoDeleteAfterDue?: boolean }) => {
     await apiFetch('/api/notices', {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -233,17 +233,29 @@ function useApp_() {
     toast('Notice deleted', 'info')
   }
 
-  const publishDeadline = async (payload: { title: string; kind: DeadlineKind; courseCode?: string; notes?: string; dueAt: string; target?: string }) => {
-    const res = await apiFetch<{ ok: boolean; deadline: Deadline }>('/api/deadlines', {
+  const publishDeadline = async (payload: {
+    title: string
+    kind: DeadlineKind
+    courseCode?: string
+    notes?: string
+    dueAt: string
+    target?: string
+    alsoPublishNotice?: boolean
+    autoDeleteAfterDue?: boolean
+  }) => {
+    const res = await apiFetch<{ ok: boolean; deadline: Deadline; notice?: Notice | null }>('/api/deadlines', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
     setDeadlines((prev) => [...prev, res.deadline].sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()))
+    if (res.notice) {
+      setNotices((prev) => [res.notice!, ...prev])
+    }
     log('DEADLINE', `${res.deadline.kind}: ${res.deadline.title}`)
-    toast('Deadline posted')
+    toast(res.notice ? 'Deadline & notice posted' : 'Deadline posted')
   }
 
-  const editDeadline = async (payload: { id: string; title: string; kind: DeadlineKind; courseCode?: string; notes?: string; dueAt: string; target?: string }) => {
+  const editDeadline = async (payload: { id: string; title: string; kind: DeadlineKind; courseCode?: string; notes?: string; dueAt: string; target?: string; autoDeleteAfterDue?: boolean }) => {
     await apiFetch('/api/deadlines', {
       method: 'PATCH',
       body: JSON.stringify(payload),

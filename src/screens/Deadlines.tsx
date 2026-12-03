@@ -185,7 +185,16 @@ function DeadlineComposer({
   authorName: string
   existing: Deadline | null
   onClose: () => void
-  onSave: (p: { title: string; kind: DeadlineKind; courseCode?: string; notes?: string; dueAt: string; target?: string }) => Promise<void>
+  onSave: (p: {
+    title: string
+    kind: DeadlineKind
+    courseCode?: string
+    notes?: string
+    dueAt: string
+    target?: string
+    alsoPublishNotice?: boolean
+    autoDeleteAfterDue?: boolean
+  }) => Promise<void>
 }) {
   const { role } = useApp()
   const [title, setTitle] = useState(existing?.title ?? '')
@@ -194,6 +203,8 @@ function DeadlineComposer({
   const [notes, setNotes] = useState(existing?.notes ?? '')
   const [dueLocal, setDueLocal] = useState(toLocalDatetimeInput(existing?.dueAt))
   const [target, setTarget] = useState(existing?.target ?? TARGETS[0])
+  const [alsoPublishNotice, setAlsoPublishNotice] = useState(!existing)
+  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(true)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState(false)
 
@@ -208,6 +219,8 @@ function DeadlineComposer({
       courseCode: courseCode.trim().toUpperCase(),
       notes: notes.trim(),
       dueAt: d.toISOString(),
+      alsoPublishNotice: !existing && alsoPublishNotice,
+      autoDeleteAfterDue,
       ...(role === 'cr' ? {} : { target }),
     })
     setSaving(false)
@@ -247,6 +260,36 @@ function DeadlineComposer({
         <Field label="Details / instructions (optional)">
           <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Submission room, format, or syllabus notes…" />
         </Field>
+
+        <div className="space-y-3 rounded-xl border border-hair bg-card p-3.5">
+          {!existing && (
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={alsoPublishNotice}
+                onChange={(e) => setAlsoPublishNotice(e.target.checked)}
+                className="mt-0.5 size-4 accent-accent"
+              />
+              <span className="text-[13px] leading-snug">
+                <span className="block font-medium text-ink">Also publish this as a notice</span>
+                <span className="block text-[11.5px] text-graphite">Posts title, description &amp; last date of submission to your batch notices.</span>
+              </span>
+            </label>
+          )}
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={autoDeleteAfterDue}
+              onChange={(e) => setAutoDeleteAfterDue(e.target.checked)}
+              className="mt-0.5 size-4 accent-accent"
+            />
+            <span className="text-[13px] leading-snug">
+              <span className="block font-medium text-ink">Delete automatically after deadline</span>
+              <span className="block text-[11.5px] text-graphite">Removes expired entry from the database to save storage.</span>
+            </span>
+          </label>
+        </div>
+
         {err && <p className="font-mono text-[11px] uppercase tracking-wider text-risk">Title and due date/time are required</p>}
         <p className="font-mono text-[10px] uppercase tracking-wider text-graphite">Posting as {authorName}</p>
       </div>

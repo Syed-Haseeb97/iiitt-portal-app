@@ -49,6 +49,7 @@ export function Timetable() {
   const todayKey = getISTTodayKey()
   const [day, setDay] = useState<(typeof DAYS)[number]>(todayKey)
   const [full, setFull] = useState(false)
+  const [pdfPreview, setPdfPreview] = useState(false)
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null)
   const [nowMins, setNowMins] = useState(() => getISTMinutesNow())
 
@@ -67,13 +68,12 @@ export function Timetable() {
     <Screen>
       <Header
         title="Timetable"
-        eyebrow={eyebrow}
         right={
           <div className="flex items-center gap-2">
             {isCse && (
               <button
-                onClick={() => downloadTimetablePdf(toast)}
-                aria-label="Download Timetable PDF"
+                onClick={() => setPdfPreview(true)}
+                aria-label="Preview Timetable PDF"
                 className="flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-hair bg-card px-3.5 text-[12px] font-semibold text-ink active:bg-sunk"
               >
                 <Icon name="file" size={15} />PDF
@@ -239,6 +239,12 @@ export function Timetable() {
       </div>
 
       {selectedSlot && <SlotDetailSheet slot={selectedSlot} onClose={() => setSelectedSlot(null)} />}
+      {pdfPreview && (
+        <PdfPreviewSheet
+          onDownload={() => downloadTimetablePdf(toast)}
+          onClose={() => setPdfPreview(false)}
+        />
+      )}
       {full && (
         <WeekSheet
           tt={tt}
@@ -246,11 +252,33 @@ export function Timetable() {
           todayKey={todayKey}
           isCse={isCse}
           onSelectSlot={(s) => { setFull(false); setSelectedSlot(s) }}
-          onDownload={() => downloadTimetablePdf(toast)}
+          onDownload={() => { setFull(false); setPdfPreview(true) }}
           onClose={() => setFull(false)}
         />
       )}
     </Screen>
+  )
+}
+
+function PdfPreviewSheet({ onDownload, onClose }: { onDownload: () => void; onClose: () => void }) {
+  return (
+    <Sheet
+      onClose={onClose}
+      eyebrow="Official Document"
+      title="CSE Sem I Timetable"
+      footer={() => (
+        <Button variant="primary" size="lg" className="w-full" onClick={onDownload}>
+          <Icon name="file" size={17} />Download PDF
+        </Button>
+      )}
+    >
+      <div className="space-y-3 pt-1">
+        <p className="text-[12px] text-graphite">Previewing the colored official timetable. Tap Download PDF below to save to your phone.</p>
+        <div className="overflow-auto rounded-xl border border-hair bg-white p-1.5">
+          <img src="/docs/timetable-cse-preview.png" alt="IIITT CSE Sem I Official Timetable Preview" className="w-full h-auto rounded-lg" />
+        </div>
+      </div>
+    </Sheet>
   )
 }
 
