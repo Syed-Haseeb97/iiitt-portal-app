@@ -1,5 +1,5 @@
-export const APP_VERSION = '1.6.2';
-export const APP_VERSION_CODE = 9;
+export const APP_VERSION = '1.7.0';
+export const APP_VERSION_CODE = 10;
 
 export type VersionCheckResult = {
   ok: boolean;

@@ -51,6 +51,15 @@ jobs:
             printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           fi
 
+      - name: Restore persistent debug keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          fi
+
       - name: Assemble Debug APK
         run: |
           cd android
