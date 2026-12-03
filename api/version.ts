@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { setCors } from './_lib/auth.js';
 
-export const LATEST_APP_VERSION = '1.6.0';
-export const LATEST_VERSION_CODE = 7;
+export const LATEST_APP_VERSION = '1.6.1';
+export const LATEST_VERSION_CODE = 8;
 export const MIN_SUPPORTED_CODE = 1;
 export const APK_DOWNLOAD_URL = 'https://github.com/Syed-Haseeb97/iiitt-portal-app/releases/latest/download/IIITT-Student-Portal.apk';
 
@@ -16,6 +16,6 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     latestVersionCode: LATEST_VERSION_CODE,
     minSupportedCode: MIN_SUPPORTED_CODE,
     apkUrl: APK_DOWNLOAD_URL,
-    releaseNotes: 'Zero-duplication deadlines in Notices (saves DB storage), automatic expired OTP/notice/deadline cleanup, and direct View in Deadlines link.',
+    releaseNotes: 'Auto-saved on-device drafts for Notices & Deadlines (so calls or interruptions never lose your text), plus zero-duplication deadlines.',
   });
 }

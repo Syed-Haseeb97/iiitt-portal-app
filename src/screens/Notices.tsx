@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { TARGETS, type Category, type Notice } from '../data'
+import { clearDraft, readDraft, writeDraft } from '../lib/drafts'
 import { useApp } from '../store'
 import { Button, Chip, EmptyState, Field, Header, Icon, Input, Modal, Pill, Screen, Segmented, Select, Sheet, Skeleton, Spinner, Textarea, cn, useLoading } from '../ui'
 
@@ -24,6 +25,8 @@ export function Notices() {
   const open = notices.find((notice) => notice.id === openId)
   const canPost = role !== 'student'
   const canEdit = (n: Notice) => role === 'admin' || n.owner === role
+  const draftKey = `iiitt_draft_notice_${activeMe.roll}`
+  const hasDraft = canPost && Boolean(readDraft<{ title?: string; body?: string }>(draftKey))
   const list = notices.filter((n) => (filter === 'All' ? true : n.category === 'Academic'))
 
   return (
@@ -31,7 +34,13 @@ export function Notices() {
       <Header
         eyebrow="Campus bulletin"
         title="Notices"
-        right={canPost && <Button size="sm" onClick={() => setComposer('new')}><Icon name="plus" size={16} />Post</Button>}
+        right={
+          canPost && (
+            <Button size="sm" onClick={() => setComposer('new')}>
+              <Icon name="plus" size={16} />{hasDraft ? 'Post · Draft' : 'Post'}
+            </Button>
+          )
+        }
       />
       <div className="px-5 pb-8">
         <div className="-mx-5 mb-4 flex gap-2 overflow-x-auto px-5 no-scrollbar" role="group" aria-label="Filter notices">
@@ -161,21 +170,46 @@ function Composer({
   onClose: () => void
   onSave: (p: { title: string; body: string; category: Category; target: string; eventAt: string | null; autoDeleteAfterDue?: boolean }) => Promise<void>
 }) {
-  const { role } = useApp()
-  const [title, setTitle] = useState(existing?.title ?? '')
-  const [category, setCategory] = useState<Category>(existing?.category === 'Academic' ? 'Academic' : 'CR Updates')
-  const [target, setTarget] = useState(existing?.target ?? TARGETS[0])
-  const [body, setBody] = useState(existing?.body ?? '')
-  const [eventLocal, setEventLocal] = useState(toLocalDatetimeInput(existing?.eventAt))
-  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(true)
+  const { role, activeMe } = useApp()
+  const draftKey = `iiitt_draft_notice_${activeMe.roll}`
+  const initialDraft = !existing ? readDraft<{ title: string; category: Category; target: string; body: string; eventLocal: string; autoDeleteAfterDue: boolean }>(draftKey) : null
+  const [title, setTitle] = useState(existing?.title ?? initialDraft?.title ?? '')
+  const [category, setCategory] = useState<Category>(
+    existing ? (existing.category === 'Academic' ? 'Academic' : 'CR Updates') : (initialDraft?.category ?? 'CR Updates'),
+  )
+  const [target, setTarget] = useState(existing?.target ?? initialDraft?.target ?? TARGETS[0])
+  const [body, setBody] = useState(existing?.body ?? initialDraft?.body ?? '')
+  const [eventLocal, setEventLocal] = useState(existing ? toLocalDatetimeInput(existing.eventAt) : (initialDraft?.eventLocal ?? ''))
+  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(initialDraft?.autoDeleteAfterDue ?? true)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState(false)
+
+  useEffect(() => {
+    if (existing) return
+    if (title.trim() || body.trim() || eventLocal) {
+      writeDraft(draftKey, { title, category, target, body, eventLocal, autoDeleteAfterDue })
+    } else {
+      clearDraft(draftKey)
+    }
+  }, [existing, draftKey, title, category, target, body, eventLocal, autoDeleteAfterDue])
+
+  const discardDraft = () => {
+    clearDraft(draftKey)
+    setTitle('')
+    setCategory('CR Updates')
+    setTarget(TARGETS[0])
+    setBody('')
+    setEventLocal('')
+    setAutoDeleteAfterDue(true)
+    setErr(false)
+  }
 
   const submit = async (close: () => void) => {
     if (!title.trim() || !body.trim() || saving) return setErr(true)
     setSaving(true)
     const eventAt = eventLocal ? new Date(eventLocal).toISOString() : null
     await onSave({ title: title.trim(), body: body.trim(), category, target, eventAt, autoDeleteAfterDue: Boolean(eventAt && autoDeleteAfterDue) })
+    if (!existing) clearDraft(draftKey)
     setSaving(false)
     close()
   }
@@ -183,6 +217,12 @@ function Composer({
   return (
     <Sheet onClose={onClose} eyebrow={role === 'cr' ? 'CR notice composer' : 'Notice composer'} title={existing ? <>Edit <span className="italic">notice</span></> : <>New <span className="italic">notice</span></>} footer={(close) => <Button size="lg" className="w-full" disabled={saving} onClick={() => submit(close)}><Icon name="check" size={18} />{saving ? 'Publishing…' : existing ? 'Save changes' : 'Publish notice'}</Button>}>
       <div className="space-y-5 pt-1">
+        {!existing && (title.trim() || body.trim() || eventLocal) && (
+          <div className="flex items-center justify-between rounded-xl border border-accent/30 bg-card px-3.5 py-2 text-[11.5px]">
+            <span className="font-mono uppercase tracking-wider text-accent">Draft saved on phone</span>
+            <button type="button" onClick={discardDraft} className="font-medium text-risk">Discard</button>
+          </div>
+        )}
         <Field label="Title"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Lab record submission moved" className={cn(err && !title.trim() && 'border-risk')} /></Field>
         <Field label="Section">
           <Segmented

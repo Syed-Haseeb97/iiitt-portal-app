@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DEADLINE_KINDS, TARGETS, type Deadline, type DeadlineKind } from '../data'
+import { clearDraft, readDraft, writeDraft } from '../lib/drafts'
 import { useApp } from '../store'
 import { Button, Chip, EmptyState, Field, Header, Icon, Input, Modal, Pill, Screen, Select, Sheet, Textarea, cn } from '../ui'
 
@@ -42,6 +43,8 @@ export function Deadlines() {
 
   const canPost = role !== 'student'
   const canEdit = (d: Deadline) => role === 'admin' || d.owner === role
+  const draftKey = `iiitt_draft_deadline_${activeMe.roll}`
+  const hasDraft = canPost && Boolean(readDraft<{ title?: string; notes?: string }>(draftKey))
   const open = deadlines.find((d) => d.id === openId)
   const list = deadlines.filter((d) => (filter === 'All' ? true : d.kind === filter))
 
@@ -54,7 +57,7 @@ export function Deadlines() {
         right={
           canPost && (
             <Button size="sm" onClick={() => setComposer('new')}>
-              <Icon name="plus" size={16} />Post
+              <Icon name="plus" size={16} />{hasDraft ? 'Post · Draft' : 'Post'}
             </Button>
           )
         }
@@ -196,17 +199,52 @@ function DeadlineComposer({
     autoDeleteAfterDue?: boolean
   }) => Promise<void>
 }) {
-  const { role } = useApp()
-  const [title, setTitle] = useState(existing?.title ?? '')
-  const [kind, setKind] = useState<DeadlineKind>(existing?.kind ?? 'Record Submission')
-  const [courseCode, setCourseCode] = useState(existing?.courseCode ?? '')
-  const [notes, setNotes] = useState(existing?.notes ?? '')
-  const [dueLocal, setDueLocal] = useState(toLocalDatetimeInput(existing?.dueAt))
-  const [target, setTarget] = useState(existing?.target ?? TARGETS[0])
-  const [alsoPublishNotice, setAlsoPublishNotice] = useState(!existing)
-  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(true)
+  const { role, activeMe } = useApp()
+  const draftKey = `iiitt_draft_deadline_${activeMe.roll}`
+  const initialDraft = !existing
+    ? readDraft<{
+        title: string
+        kind: DeadlineKind
+        courseCode: string
+        notes: string
+        dueLocal: string
+        target: string
+        alsoPublishNotice: boolean
+        autoDeleteAfterDue: boolean
+      }>(draftKey)
+    : null
+  const [title, setTitle] = useState(existing?.title ?? initialDraft?.title ?? '')
+  const [kind, setKind] = useState<DeadlineKind>(existing?.kind ?? initialDraft?.kind ?? 'Record Submission')
+  const [courseCode, setCourseCode] = useState(existing?.courseCode ?? initialDraft?.courseCode ?? '')
+  const [notes, setNotes] = useState(existing?.notes ?? initialDraft?.notes ?? '')
+  const [dueLocal, setDueLocal] = useState(existing ? toLocalDatetimeInput(existing.dueAt) : (initialDraft?.dueLocal ?? ''))
+  const [target, setTarget] = useState(existing?.target ?? initialDraft?.target ?? TARGETS[0])
+  const [alsoPublishNotice, setAlsoPublishNotice] = useState(initialDraft?.alsoPublishNotice ?? !existing)
+  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(initialDraft?.autoDeleteAfterDue ?? true)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState(false)
+
+  useEffect(() => {
+    if (existing) return
+    if (title.trim() || courseCode.trim() || notes.trim() || dueLocal) {
+      writeDraft(draftKey, { title, kind, courseCode, notes, dueLocal, target, alsoPublishNotice, autoDeleteAfterDue })
+    } else {
+      clearDraft(draftKey)
+    }
+  }, [existing, draftKey, title, kind, courseCode, notes, dueLocal, target, alsoPublishNotice, autoDeleteAfterDue])
+
+  const discardDraft = () => {
+    clearDraft(draftKey)
+    setTitle('')
+    setKind('Record Submission')
+    setCourseCode('')
+    setNotes('')
+    setDueLocal('')
+    setTarget(TARGETS[0])
+    setAlsoPublishNotice(true)
+    setAutoDeleteAfterDue(true)
+    setErr(false)
+  }
 
   const submit = async (close: () => void) => {
     if (!title.trim() || !dueLocal || saving) return setErr(true)
@@ -223,6 +261,7 @@ function DeadlineComposer({
       autoDeleteAfterDue,
       ...(role === 'cr' ? {} : { target }),
     })
+    if (!existing) clearDraft(draftKey)
     setSaving(false)
     close()
   }
@@ -240,6 +279,12 @@ function DeadlineComposer({
       )}
     >
       <div className="space-y-5 pt-1">
+        {!existing && (title.trim() || courseCode.trim() || notes.trim() || dueLocal) && (
+          <div className="flex items-center justify-between rounded-xl border border-accent/30 bg-card px-3.5 py-2 text-[11.5px]">
+            <span className="font-mono uppercase tracking-wider text-accent">Draft saved on phone</span>
+            <button type="button" onClick={discardDraft} className="font-medium text-risk">Discard</button>
+          </div>
+        )}
         <Field label="Title">
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Physics Lab Record Submission" className={cn(err && !title.trim() && 'border-risk')} />
         </Field>
