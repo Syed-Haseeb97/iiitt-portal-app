@@ -240,7 +240,6 @@ function useApp_() {
     notes?: string
     dueAt: string
     target?: string
-    alsoPublishNotice?: boolean
     autoDeleteAfterDue?: boolean
   }) => {
     const res = await apiFetch<{ ok: boolean; deadline: Deadline }>('/api/deadlines', {
@@ -248,38 +247,8 @@ function useApp_() {
       body: JSON.stringify(payload),
     })
     setDeadlines((prev) => [...prev, res.deadline].sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()))
-    if (res.deadline.showInNotices) {
-      const dueStr = new Date(res.deadline.dueAt).toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-      const prefix = res.deadline.courseCode ? `${res.deadline.courseCode} · ` : ''
-      const notesStr = res.deadline.notes ? `${res.deadline.notes}\n\n` : ''
-      setNotices((prev) => [
-        {
-          id: `dl-proj-${res.deadline.id}`,
-          deadlineId: res.deadline.id,
-          source: 'deadline',
-          title: res.deadline.title,
-          body: `${prefix}${res.deadline.kind}\n${notesStr}Last date of submission: ${dueStr} IST`,
-          category: 'Academic',
-          target: res.deadline.target,
-          author: res.deadline.author,
-          authorRole: res.deadline.authorRole,
-          owner: res.deadline.owner,
-          eventAt: res.deadline.dueAt,
-          createdAt: res.deadline.createdAt,
-          time: 'Just now',
-        },
-        ...prev,
-      ])
-    }
     log('DEADLINE', `${res.deadline.kind}: ${res.deadline.title}`)
-    toast(res.deadline.showInNotices ? 'Deadline posted (visible in Notices)' : 'Deadline posted')
+    toast('Deadline posted')
   }
 
   const editDeadline = async (payload: { id: string; title: string; kind: DeadlineKind; courseCode?: string; notes?: string; dueAt: string; target?: string; autoDeleteAfterDue?: boolean }) => {

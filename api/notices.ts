@@ -27,7 +27,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method === 'GET') {
     await sql`DELETE FROM notices WHERE auto_delete_after_due = TRUE AND event_at IS NOT NULL AND event_at < NOW()`;
-    await sql`DELETE FROM deadlines WHERE auto_delete_after_due = TRUE AND due_at < NOW()`;
 
     const rows = await sql`
       SELECT id, title, body, category, target_branch, author_name, author_role, owner_role, event_at, auto_delete_after_due, created_at
@@ -36,54 +35,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       LIMIT 100
     `;
 
-    const dlRows = await sql`
-      SELECT id, title, kind, course_code, notes, due_at, target_branch, author_name, author_role, owner_role, auto_delete_after_due, created_at
-      FROM deadlines
-      WHERE show_in_notices = TRUE
-      ORDER BY created_at DESC
-      LIMIT 50
-    `;
-
     const visibleRows = ['student', 'cr'].includes(user.role)
       ? rows.filter((r) => matchesTargetBranch(String(r.target_branch), user))
       : rows;
 
-    const visibleDeadlines = ['student', 'cr'].includes(user.role)
-      ? dlRows.filter((d) => matchesTargetBranch(String(d.target_branch), user))
-      : dlRows;
-
-    const projectedDeadlines = visibleDeadlines.map((d) => {
-      const dueStr = new Date(d.due_at).toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      const prefix = d.course_code ? `${d.course_code} · ` : '';
-      const notesStr = d.notes ? `${d.notes}\n\n` : '';
-      return {
-        id: `dl-proj-${d.id}`,
-        deadlineId: String(d.id),
-        source: 'deadline' as const,
-        title: String(d.title),
-        body: `${prefix}${d.kind}\n${notesStr}Last date of submission: ${dueStr} IST`,
-        category: 'Academic',
-        target: String(d.target_branch),
-        author: String(d.author_name),
-        authorRole: String(d.author_role),
-        owner: String(d.owner_role),
-        eventAt: new Date(d.due_at).toISOString(),
-        autoDeleteAfterDue: Boolean(d.auto_delete_after_due),
-        createdAt: new Date(d.created_at).toISOString(),
-        time: formatRelativeTime(String(d.created_at)),
-      };
-    });
-
-    const directNotices = visibleRows.map((r) => ({
+    const notices = visibleRows.map((r) => ({
       id: String(r.id),
-      source: 'notice' as const,
       title: String(r.title),
       body: String(r.body),
       category: String(r.category),
@@ -96,10 +53,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       createdAt: new Date(r.created_at).toISOString(),
       time: formatRelativeTime(String(r.created_at)),
     }));
-
-    const notices = [...directNotices, ...projectedDeadlines].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
 
     return res.status(200).json({ ok: true, notices });
   }

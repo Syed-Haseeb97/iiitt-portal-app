@@ -42,7 +42,6 @@ export function Home() {
   const todayKey = getISTTodayKey()
   const today = timetableForUser(user?.branchCode, activeMe.sem, activeMe.roll)[todayKey] || []
   const upcomingDeadlines = deadlines.filter((d) => new Date(d.dueAt).getTime() >= Date.now())
-  const nextDeadline = upcomingDeadlines[0] ?? deadlines[0] ?? null
   const ranked = [...subjects].sort((a, b) => pctOf(a.attended, a.total) - pctOf(b.attended, b.total))
   const isStudent = role === 'student' || role === 'cr'
   const isDefaultName = /^(Student|CR)\s+\d+/i.test(activeMe.name)
@@ -106,34 +105,43 @@ export function Home() {
               title="Deadlines"
               action={<button onClick={() => go({ name: 'deadlines' })} className="flex h-11 items-center gap-0.5 text-[13px] font-medium text-accent">All deadlines<Icon name="right" size={15} /></button>}
             />
-            <button
-              type="button"
-              onClick={() => go({ name: 'deadlines' })}
-              className="flex w-full items-center justify-between gap-4 rounded-[20px] bg-card p-4 text-left transition-colors hover:bg-sunk"
-            >
-              <div className="min-w-0 flex-1">
-                {nextDeadline ? (
-                  <>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-sunk px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">{nextDeadline.kind}</span>
-                      <span className="font-mono text-[11px] text-graphite">
-                        {new Date(nextDeadline.dueAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 truncate text-[14.5px] font-semibold">{nextDeadline.title}</div>
-                    <div className="mt-0.5 text-[12px] text-graphite">
-                      {upcomingDeadlines.length > 1 ? `${upcomingDeadlines.length} upcoming deadlines` : 'Tap to view all exams, records & assignments'}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="text-[14.5px] font-semibold">No upcoming deadlines</div>
-                    <div className="mt-0.5 text-[12px] text-graphite">Exams, record submissions &amp; assignments appear here</div>
-                  </>
-                )}
-              </div>
-              <Icon name="right" size={18} className="shrink-0 text-graphite" />
-            </button>
+            {upcomingDeadlines.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => go({ name: 'deadlines' })}
+                className="flex w-full items-center justify-between gap-4 rounded-[20px] bg-card p-4 text-left transition-colors hover:bg-sunk"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14.5px] font-semibold">No upcoming deadlines</div>
+                  <div className="mt-0.5 text-[12px] text-graphite">Exams, record submissions &amp; assignments appear here</div>
+                </div>
+                <Icon name="right" size={18} className="shrink-0 text-graphite" />
+              </button>
+            ) : (
+              <ol className="overflow-hidden rounded-[20px] bg-card">
+                {upcomingDeadlines.slice(0, 3).map((d, i) => (
+                  <li key={d.id} className={cn(i > 0 && 'border-t border-hair')}>
+                    <button
+                      type="button"
+                      onClick={() => go({ name: 'deadlines' })}
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-sunk"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-sunk px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">{d.kind}</span>
+                          {d.courseCode && <span className="font-mono text-[11px] text-graphite">{d.courseCode}</span>}
+                        </div>
+                        <div className="mt-1 truncate text-[14px] font-semibold">{d.title}</div>
+                      </div>
+                      <div className="shrink-0 text-right font-mono text-[11px] text-graphite">
+                        <div>{new Date(d.dueAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</div>
+                        <div>{new Date(d.dueAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</div>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
 
           {/* Today */}

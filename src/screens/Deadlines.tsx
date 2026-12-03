@@ -195,7 +195,6 @@ function DeadlineComposer({
     notes?: string
     dueAt: string
     target?: string
-    alsoPublishNotice?: boolean
     autoDeleteAfterDue?: boolean
   }) => Promise<void>
 }) {
@@ -209,7 +208,6 @@ function DeadlineComposer({
         notes: string
         dueLocal: string
         target: string
-        alsoPublishNotice: boolean
         autoDeleteAfterDue: boolean
       }>(draftKey)
     : null
@@ -219,7 +217,6 @@ function DeadlineComposer({
   const [notes, setNotes] = useState(existing?.notes ?? initialDraft?.notes ?? '')
   const [dueLocal, setDueLocal] = useState(existing ? toLocalDatetimeInput(existing.dueAt) : (initialDraft?.dueLocal ?? ''))
   const [target, setTarget] = useState(existing?.target ?? initialDraft?.target ?? TARGETS[0])
-  const [alsoPublishNotice, setAlsoPublishNotice] = useState(initialDraft?.alsoPublishNotice ?? !existing)
   const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(initialDraft?.autoDeleteAfterDue ?? true)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState(false)
@@ -227,11 +224,11 @@ function DeadlineComposer({
   useEffect(() => {
     if (existing) return
     if (title.trim() || courseCode.trim() || notes.trim() || dueLocal) {
-      writeDraft(draftKey, { title, kind, courseCode, notes, dueLocal, target, alsoPublishNotice, autoDeleteAfterDue })
+      writeDraft(draftKey, { title, kind, courseCode, notes, dueLocal, target, autoDeleteAfterDue })
     } else {
       clearDraft(draftKey)
     }
-  }, [existing, draftKey, title, kind, courseCode, notes, dueLocal, target, alsoPublishNotice, autoDeleteAfterDue])
+  }, [existing, draftKey, title, kind, courseCode, notes, dueLocal, target, autoDeleteAfterDue])
 
   const discardDraft = () => {
     clearDraft(draftKey)
@@ -241,7 +238,6 @@ function DeadlineComposer({
     setNotes('')
     setDueLocal('')
     setTarget(TARGETS[0])
-    setAlsoPublishNotice(true)
     setAutoDeleteAfterDue(true)
     setErr(false)
   }
@@ -257,7 +253,6 @@ function DeadlineComposer({
       courseCode: courseCode.trim().toUpperCase(),
       notes: notes.trim(),
       dueAt: d.toISOString(),
-      alsoPublishNotice: !existing && alsoPublishNotice,
       autoDeleteAfterDue,
       ...(role === 'cr' ? {} : { target }),
     })
@@ -307,20 +302,6 @@ function DeadlineComposer({
         </Field>
 
         <div className="space-y-3 rounded-xl border border-hair bg-card p-3.5">
-          {!existing && (
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="checkbox"
-                checked={alsoPublishNotice}
-                onChange={(e) => setAlsoPublishNotice(e.target.checked)}
-                className="mt-0.5 size-4 accent-accent"
-              />
-              <span className="text-[13px] leading-snug">
-                <span className="block font-medium text-ink">Also publish this as a notice</span>
-                <span className="block text-[11.5px] text-graphite">Posts title, description &amp; last date of submission to your batch notices.</span>
-              </span>
-            </label>
-          )}
           <label className="flex cursor-pointer items-start gap-3">
             <input
               type="checkbox"

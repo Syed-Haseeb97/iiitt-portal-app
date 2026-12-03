@@ -83,7 +83,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     await sql`
       INSERT INTO deadlines (id, title, kind, course_code, notes, due_at, target_branch, author_id, author_name, author_role, owner_role, auto_delete_after_due, show_in_notices, notified_instant_at)
-      VALUES (${id}, ${title}, ${kind}, ${courseCode}, ${notes}, ${dueAt}, ${target}, ${user.id}, ${authorName}, ${authorRole}, ${user.role}, ${autoDeleteAfterDue}, ${alsoPublishNotice}, NOW())
+      VALUES (${id}, ${title}, ${kind}, ${courseCode}, ${notes}, ${dueAt}, ${target}, ${user.id}, ${authorName}, ${authorRole}, ${user.role}, ${autoDeleteAfterDue}, FALSE, NOW())
     `;
 
     await sql`
