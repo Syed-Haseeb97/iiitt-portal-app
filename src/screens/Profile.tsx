@@ -25,7 +25,8 @@ export function Profile() {
       <Header eyebrow="Account" title="Profile" />
       <div className="space-y-6 px-5 pb-8">
         <section className="portal-panel overflow-hidden rounded-[var(--radius-card)] border border-hair">
-          <div className="flex flex-col items-center px-4 py-5 text-center">
+          <div className="relative flex flex-col items-center px-4 py-5 text-center">
+            <img src="/images/iiitt-seal.png" alt="" aria-hidden className="absolute right-3 top-3 size-8 opacity-35 object-contain" />
             <div className="mb-3 grid size-14 place-items-center rounded-2xl border border-accent/35 bg-accent-bg font-mono text-[19px] font-medium text-accent">{initials}</div>
             <h2 className="font-serif text-[24px] leading-tight">{activeMe.name}</h2>
             <p className="mt-1 break-all text-[13px] text-graphite">{activeMe.email}</p>

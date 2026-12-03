@@ -51,16 +51,15 @@ export function Icon({ name, size = 20, className, sw = 1.7 }: { name: keyof typ
 }
 
 export function Crest({ size = 64, inverted = false }: { size?: number; inverted?: boolean }) {
-  const fg = inverted ? 'var(--color-ink)' : 'var(--color-ink-inv)'
-  const bg = inverted ? 'var(--color-card)' : 'var(--color-ink)'
-  const accent = 'var(--color-accent)'
+  const bg = inverted ? 'bg-card border-hair' : 'bg-card border-accent/40'
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-label="IIITT crest">
-      <rect x="2" y="2" width="60" height="60" rx="16" fill={bg} />
-      <rect x="2" y="2" width="60" height="60" rx="16" fill="none" stroke={accent} strokeOpacity="0.4" strokeWidth="1.5" />
-      <path d="M20 20h24" stroke={accent} strokeWidth="3" strokeLinecap="round" />
-      <text x="32" y="42" textAnchor="middle" fontFamily="var(--font-serif)" fontWeight="700" fontSize="15.5" letterSpacing="0.04em" fill={fg}>IIITT</text>
-    </svg>
+    <div
+      style={{ width: size, height: size }}
+      className={cn('rounded-2xl border overflow-hidden flex items-center justify-center p-1.5', bg)}
+      aria-label="IIITT crest"
+    >
+      <img src="/images/iiitt-seal.png" alt="IIIT Tiruchirappalli Seal" className="w-full h-full object-contain" />
+    </div>
   )
 }
 

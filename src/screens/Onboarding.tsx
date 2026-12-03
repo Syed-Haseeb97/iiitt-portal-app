@@ -5,12 +5,16 @@ import { Button, Card, Crest, Eyebrow, Icon, Input, cn } from '../ui'
 export function Splash() {
   const { setPhase } = useApp()
   return (
-    <div className="h-full flex flex-col px-7 pt-10 pb-8 overflow-y-auto no-scrollbar">
-      <div className="anim-rise">
-        <Crest size={52} />
+    <div className="h-full flex flex-col px-7 pt-6 pb-8 overflow-y-auto no-scrollbar">
+      <div className="relative h-36 -mx-2 rounded-2xl overflow-hidden border border-hair anim-rise">
+        <img src="/images/iiitt-campus.jpg" alt="IIIT Tiruchirappalli Campus" className="w-full h-full object-cover opacity-80" />
+        <div className="absolute inset-0 bg-gradient-to-t from-paper via-paper/35 to-transparent" />
+        <div className="absolute bottom-3 left-3">
+          <Crest size={52} />
+        </div>
       </div>
 
-      <div className="flex-1 flex flex-col justify-center py-8">
+      <div className="flex-1 flex flex-col justify-center py-6">
         <Eyebrow className="anim-rise">IIIT Tiruchirappalli</Eyebrow>
         <h1 className="mt-3 font-serif text-[54px] leading-[0.94] tracking-tight anim-rise" style={{ animationDelay: '80ms' }}>
           Academic <br />Attendance <span className="italic">Ledger</span>
