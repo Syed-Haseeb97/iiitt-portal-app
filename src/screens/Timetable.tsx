@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Browser } from '@capacitor/browser'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import {
   COURSE_NAMES,
   CSE_COURSE_DIRECTORY,
@@ -21,24 +20,26 @@ const WEEKDAYS = DAYS.filter((d) => d !== 'SAT')
 const cap = (d: string) => d.charAt(0) + d.slice(1).toLowerCase()
 const fullDayName: Record<string, string> = { MON: 'Monday', TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday', FRI: 'Friday' }
 
+const PdfHelper = registerPlugin<{
+  openTimetablePdf(): Promise<{ ok: boolean; opened: boolean; savedToDownloads: boolean }>
+}>('PdfHelper')
+
 async function downloadTimetablePdf(toast: (msg: string, tone?: 'ok' | 'info' | 'warn') => void) {
-  const liveUrl = 'https://iiitt-portal-app.vercel.app/docs/timetable-cse.pdf'
   try {
     if (Capacitor.isNativePlatform()) {
-      await Browser.open({ url: liveUrl })
+      const res = await PdfHelper.openTimetablePdf()
+      toast(res.savedToDownloads ? 'Saved to Downloads & opening PDF…' : 'Opening CSE timetable PDF…', 'ok')
     } else {
       const a = document.createElement('a')
       a.href = '/docs/timetable-cse.pdf'
       a.download = 'IIITT_CSE_Timetable.pdf'
-      a.target = '_blank'
-      a.rel = 'noopener'
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
+      toast('Downloading CSE timetable PDF…', 'ok')
     }
-    toast('Opening official timetable PDF…', 'info')
   } catch {
-    toast('Could not open PDF viewer', 'warn')
+    toast('Could not open timetable PDF', 'warn')
   }
 }
 
@@ -60,6 +61,7 @@ export function Timetable() {
   const daySlots = tt[day] || []
   const eyebrow = `${activeMe.branch}, Semester ${activeMe.sem}, ${activeMe.section}`
   const isFirstYear = activeMe.sem === 'I'
+  const isCse = (user?.branchCode ?? (activeMe.branch === 'CSE' ? '11' : '12')) === '11'
 
   return (
     <Screen>
@@ -68,13 +70,15 @@ export function Timetable() {
         eyebrow={eyebrow}
         right={
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => downloadTimetablePdf(toast)}
-              aria-label="Download Timetable PDF"
-              className="flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-hair bg-card px-3.5 text-[12px] font-semibold text-ink active:bg-sunk"
-            >
-              <Icon name="file" size={15} />PDF
-            </button>
+            {isCse && (
+              <button
+                onClick={() => downloadTimetablePdf(toast)}
+                aria-label="Download Timetable PDF"
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-hair bg-card px-3.5 text-[12px] font-semibold text-ink active:bg-sunk"
+              >
+                <Icon name="file" size={15} />PDF
+              </button>
+            )}
             <button onClick={() => setFull(true)} className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-ink">
               <Icon name="calendar" size={16} />Week
             </button>
@@ -240,6 +244,7 @@ export function Timetable() {
           tt={tt}
           eyebrow={eyebrow}
           todayKey={todayKey}
+          isCse={isCse}
           onSelectSlot={(s) => { setFull(false); setSelectedSlot(s) }}
           onDownload={() => downloadTimetablePdf(toast)}
           onClose={() => setFull(false)}
@@ -315,6 +320,7 @@ function WeekSheet({
   tt,
   eyebrow,
   todayKey,
+  isCse,
   onSelectSlot,
   onDownload,
   onClose,
@@ -322,6 +328,7 @@ function WeekSheet({
   tt: Record<string, Slot[]>
   eyebrow: string
   todayKey: string
+  isCse: boolean
   onSelectSlot: (s: Slot) => void
   onDownload: () => void
   onClose: () => void
@@ -331,11 +338,15 @@ function WeekSheet({
       onClose={onClose}
       eyebrow={eyebrow}
       title="Class schedule"
-      footer={() => (
-        <Button variant="primary" size="lg" className="w-full" onClick={onDownload}>
-          <Icon name="file" size={17} />Download Official Timetable PDF
-        </Button>
-      )}
+      footer={
+        isCse
+          ? () => (
+              <Button variant="primary" size="lg" className="w-full" onClick={onDownload}>
+                <Icon name="file" size={17} />Download Official Timetable PDF
+              </Button>
+            )
+          : undefined
+      }
     >
       <div className="space-y-6 pt-1">
         <div>
@@ -400,25 +411,27 @@ function WeekSheet({
           </div>
         </div>
 
-        <section>
-          <Eyebrow className="mb-2.5">Course details &amp; faculty directory</Eyebrow>
-          <div className="divide-y divide-hair rounded-[var(--radius-card)] border border-hair bg-card overflow-hidden">
-            {CSE_COURSE_DIRECTORY.map((c) => (
-              <div key={c.code} className="px-4 py-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-semibold text-accent">{c.code} · Slot {c.slot}</span>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-graphite">{c.credits} credits</span>
+        {isCse && (
+          <section>
+            <Eyebrow className="mb-2.5">Course details &amp; faculty directory</Eyebrow>
+            <div className="divide-y divide-hair rounded-[var(--radius-card)] border border-hair bg-card overflow-hidden">
+              {CSE_COURSE_DIRECTORY.map((c) => (
+                <div key={c.code} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-accent">{c.code} · Slot {c.slot}</span>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-graphite">{c.credits} credits</span>
+                  </div>
+                  <div className="mt-1 text-[13.5px] font-semibold leading-snug">{c.name}</div>
+                  <div className="mt-1 text-[12px] text-graphite">{c.faculty}</div>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px] text-graphite">
+                    <a href={`mailto:${c.email}`} className="underline underline-offset-2">{c.email}</a>
+                    <a href={`tel:+91${c.phone}`} className="underline underline-offset-2">+91 {c.phone}</a>
+                  </div>
                 </div>
-                <div className="mt-1 text-[13.5px] font-semibold leading-snug">{c.name}</div>
-                <div className="mt-1 text-[12px] text-graphite">{c.faculty}</div>
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px] text-graphite">
-                  <a href={`mailto:${c.email}`} className="underline underline-offset-2">{c.email}</a>
-                  <a href={`tel:+91${c.phone}`} className="underline underline-offset-2">+91 {c.phone}</a>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </Sheet>
   )
