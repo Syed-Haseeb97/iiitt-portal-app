@@ -154,6 +154,12 @@ export function Landing() {
                 View CSE Timetable PDF
               </a>
             </div>
+            {versionInfo?.releaseNotes && (
+              <div className="mt-4 rounded-xl border border-hair bg-card px-4 py-3 text-[12.5px] leading-relaxed text-graphite">
+                <span className="mr-2 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-accent">What’s new in v{latestVersion}:</span>
+                <span className="text-ink/90">{versionInfo.releaseNotes}</span>
+              </div>
+            )}
           </div>
 
           {/* App Preview Mockup */}
