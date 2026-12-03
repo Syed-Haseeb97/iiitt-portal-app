@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { type Role } from '../data'
 import { apiFetch } from '../lib/api'
+import { resizeImageToAvatar } from '../lib/avatar'
 import { APP_VERSION, APP_VERSION_CODE, type VersionCheckResult } from '../lib/version'
 import { useApp } from '../store'
-import { Button, Card, Eyebrow, Header, Icon, Modal, Pill, Screen, SectionTitle, Sheet, Toggle, cn } from '../ui'
+import { Button, Card, Eyebrow, Field, Header, Icon, Input, Modal, Pill, Screen, SectionTitle, Sheet, Toggle, cn } from '../ui'
 
 const ROLES: { id: Role; label: string; icon: string; summary: string }[] = [
   { id: 'student', label: 'Student', icon: 'cap', summary: 'Track classes and attendance' },
@@ -15,9 +16,10 @@ const ROLES: { id: Role; label: string; icon: string; summary: string }[] = [
 ]
 
 export function Profile() {
-  const { role, setRole, user, activeMe, telemetry, sound, setSound, prefs, setPrefs, signOut, toast, tick } = useApp()
+  const { role, setRole, user, activeMe, avatarUrl, updateProfile, telemetry, sound, setSound, prefs, setPrefs, signOut, toast, tick } = useApp()
   const [prefOpen, setPrefOpen] = useState(false)
   const [roleOpen, setRoleOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
   const [out, setOut] = useState(false)
   const initials = activeMe.name.replace(/^(Dr\.|Prof\.)\s*/, '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const isStudent = role === 'student' || role === 'cr'
@@ -26,12 +28,31 @@ export function Profile() {
 
   return (
     <Screen>
-      <Header eyebrow="Account" title="Profile" />
+      <Header
+        eyebrow="Account"
+        title="Profile"
+        right={
+          <button
+            type="button"
+            onClick={() => setEditOpen(true)}
+            className="flex h-10 items-center gap-1.5 rounded-full border border-hair bg-card px-4 text-[13px] font-semibold text-ink active:bg-sunk"
+          >
+            Edit
+          </button>
+        }
+      />
       <div className="space-y-6 px-5 pb-8">
         <section className="portal-panel overflow-hidden rounded-[var(--radius-card)] border border-hair">
           <div className="relative flex flex-col items-center px-4 py-5 text-center">
             <img src="/images/iiitt-seal.png" alt="" aria-hidden className="absolute right-3 top-3 size-8 opacity-35 object-contain" />
-            <div className="mb-3 grid size-14 place-items-center rounded-2xl border border-accent/35 bg-accent-bg font-mono text-[19px] font-medium text-accent">{initials}</div>
+            <button
+              type="button"
+              onClick={() => setEditOpen(true)}
+              aria-label="Edit profile picture"
+              className="mb-3 grid size-16 place-items-center overflow-hidden rounded-2xl border border-accent/35 bg-accent-bg font-mono text-[19px] font-medium text-accent"
+            >
+              {avatarUrl ? <img src={avatarUrl} alt={activeMe.name} className="h-full w-full object-cover" /> : initials}
+            </button>
             <h2 className="font-serif text-[24px] leading-tight">{activeMe.name}</h2>
             <p className="mt-1 break-all text-[13px] text-graphite">{activeMe.email}</p>
           </div>
@@ -176,6 +197,162 @@ export function Profile() {
           )}
         </Modal>
       )}
+      {editOpen && (
+        <EditProfileSheet
+          initialName={activeMe.name}
+          roll={activeMe.roll}
+          email={activeMe.email}
+          isStudent={isStudent}
+          initials={initials}
+          initialAvatar={avatarUrl}
+          onSave={updateProfile}
+          onToast={toast}
+          onClose={() => setEditOpen(false)}
+        />
+      )}
     </Screen>
+  )
+}
+
+function EditProfileSheet({
+  initialName,
+  roll,
+  email,
+  isStudent,
+  initials,
+  initialAvatar,
+  onSave,
+  onToast,
+  onClose,
+}: {
+  initialName: string
+  roll: string
+  email: string
+  isStudent: boolean
+  initials: string
+  initialAvatar: string | null
+  onSave: (p: { name?: string; avatarDataUrl?: string | null }) => Promise<void>
+  onToast: (msg: string, tone?: 'ok' | 'info' | 'warn') => void
+  onClose: () => void
+}) {
+  const [name, setName] = useState(initialName)
+  const [avatarDraft, setAvatarDraft] = useState<string | null | undefined>(undefined)
+  const [saving, setSaving] = useState(false)
+  const fileRef = useRef<HTMLInputElement | null>(null)
+  const preview = avatarDraft === undefined ? initialAvatar : avatarDraft
+
+  const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const resized = await resizeImageToAvatar(file, 256)
+      setAvatarDraft(resized)
+    } catch {
+      onToast('Could not load selected photo', 'warn')
+    } finally {
+      e.target.value = ''
+    }
+  }
+
+  return (
+    <Sheet
+      onClose={onClose}
+      eyebrow="Account"
+      title={<>Edit <span className="italic">profile</span></>}
+      footer={(close) => (
+        <Button
+          size="lg"
+          className="w-full"
+          disabled={saving || name.trim().length < 2}
+          onClick={async () => {
+            setSaving(true)
+            try {
+              await onSave({
+                name: name.trim(),
+                avatarDataUrl: avatarDraft,
+              })
+              close()
+            } catch (err: unknown) {
+              onToast(err instanceof Error ? err.message : 'Could not save profile', 'warn')
+            } finally {
+              setSaving(false)
+            }
+          }}
+        >
+          {saving ? 'Saving…' : 'Save changes'}
+        </Button>
+      )}
+    >
+      <div className="space-y-5 pt-1">
+        {/* Local-only Profile Picture */}
+        <div className="flex items-center gap-4 rounded-[20px] border border-hair bg-card p-4">
+          <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-accent/35 bg-accent-bg font-mono text-[19px] font-medium text-accent">
+            {preview ? <img src={preview} alt="Profile preview" className="h-full w-full object-cover" /> : initials}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex h-9 items-center rounded-full bg-accent px-3.5 text-[12px] font-semibold text-accent-ink"
+              >
+                {preview ? 'Change photo' : 'Upload photo'}
+              </button>
+              {preview && (
+                <button
+                  type="button"
+                  onClick={() => setAvatarDraft(null)}
+                  className="inline-flex h-9 items-center rounded-full border border-hair bg-paper px-3.5 text-[12px] font-medium text-risk"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            <p className="mt-1.5 text-[11.5px] text-graphite">Stored only on your phone — never uploaded.</p>
+            <input ref={fileRef} type="file" accept="image/*" onChange={onPickFile} className="hidden" />
+          </div>
+        </div>
+
+        {/* Editable Name */}
+        <Field label="Display name">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Enter your name"
+            maxLength={60}
+          />
+          <p className="mt-1.5 text-[11.5px] text-graphite">Saved to your institute profile and shown in your greeting.</p>
+        </Field>
+
+        {/* Locked Roll Number */}
+        <div>
+          <Eyebrow className="mb-2">{isStudent ? 'Roll number' : 'Staff ID'}</Eyebrow>
+          <div
+            onClick={() => onToast('You cannot change your roll number', 'info')}
+            className="cursor-not-allowed"
+          >
+            <input
+              value={roll}
+              disabled
+              readOnly
+              aria-label="Roll number (locked)"
+              className="pointer-events-none h-12 w-full rounded-xl border border-hair bg-sunk/70 px-4 font-mono text-[15px] text-graphite opacity-65"
+            />
+          </div>
+          <p className="mt-1.5 font-mono text-[10.5px] uppercase tracking-wider text-graphite">You cannot change your roll number</p>
+        </div>
+
+        {/* Locked Email */}
+        <div>
+          <Eyebrow className="mb-2">Institutional email</Eyebrow>
+          <input
+            value={email}
+            disabled
+            readOnly
+            className="h-12 w-full rounded-xl border border-hair bg-sunk/70 px-4 font-mono text-[14px] text-graphite opacity-65"
+          />
+        </div>
+      </div>
+    </Sheet>
   )
 }

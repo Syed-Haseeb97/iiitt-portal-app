@@ -25,7 +25,7 @@ function SectionHead({ title, action }: { title: string; action?: React.ReactNod
 }
 
 export function Home() {
-  const { role, setTab, subjects, activeMe, user, ledgerByCourse } = useApp()
+  const { role, setTab, subjects, activeMe, avatarUrl, user, ledgerByCourse } = useApp()
   const loading = useLoading(550, 'home')
   const [open, setOpen] = useState<Subject | null>(null)
   const [nowMins, setNowMins] = useState(() => getISTMinutesNow())
@@ -43,10 +43,11 @@ export function Home() {
   const today = timetableForUser(user?.branchCode, activeMe.sem, activeMe.roll)[todayKey] || []
   const ranked = [...subjects].sort((a, b) => pctOf(a.attended, a.total) - pctOf(b.attended, b.total))
   const isStudent = role === 'student' || role === 'cr'
-  const greetingName = isStudent ? activeMe.roll : activeMe.first
-  const initials = isStudent
+  const isDefaultName = /^(Student|CR)\s+\d+/i.test(activeMe.name)
+  const greetingName = isStudent && isDefaultName ? activeMe.roll : activeMe.first
+  const initials = isStudent && isDefaultName
     ? activeMe.roll.slice(-2).toUpperCase()
-    : activeMe.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
+    : activeMe.name.replace(/^(Dr\.|Prof\.)\s*/, '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const todayLabel = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
@@ -56,7 +57,9 @@ export function Home() {
           <p className="text-[13px] text-graphite">{todayLabel}</p>
           <h1 className="mt-0.5 truncate text-[24px] font-semibold tracking-tight">Good morning, {greetingName}</h1>
         </div>
-        <button onClick={() => setTab('profile')} aria-label="Open profile" className="grid size-11 shrink-0 place-items-center rounded-full bg-card text-[13px] font-semibold">{initials}</button>
+        <button onClick={() => setTab('profile')} aria-label="Open profile" className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border border-hair bg-card text-[13px] font-semibold">
+          {avatarUrl ? <img src={avatarUrl} alt={activeMe.name} className="h-full w-full object-cover" /> : initials}
+        </button>
       </header>
 
       {loading ? (

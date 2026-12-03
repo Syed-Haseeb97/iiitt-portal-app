@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { setCors } from './_lib/auth.js';
 
-export const LATEST_APP_VERSION = '1.2.0';
-export const LATEST_VERSION_CODE = 3;
+export const LATEST_APP_VERSION = '1.3.0';
+export const LATEST_VERSION_CODE = 4;
 export const MIN_SUPPORTED_CODE = 1;
 export const APK_DOWNLOAD_URL = 'https://github.com/Syed-Haseeb97/iiitt-portal-app/releases/latest/download/IIITT-Student-Portal.apk';
 
@@ -16,6 +16,6 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     latestVersionCode: LATEST_VERSION_CODE,
     minSupportedCode: MIN_SUPPORTED_CODE,
     apkUrl: APK_DOWNLOAD_URL,
-    releaseNotes: 'Exact Sem I timetable with breaks & clickable faculty details, real-time class tracking, 0-baseline attendance, and Android back-button navigation.',
+    releaseNotes: 'Profile editing (DB-saved name, on-device profile photo, locked roll number), native PDF download, and Sem I timetable with faculty directory.',
   });
 }

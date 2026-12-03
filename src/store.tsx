@@ -22,6 +22,7 @@ import {
   type UserProfile,
 } from './data'
 import { apiFetch, getStoredToken, setStoredToken } from './lib/api'
+import { getLocalAvatar, setLocalAvatar } from './lib/avatar'
 import { initDeviceNotifications, syncNoticeNotifications } from './lib/notifications'
 import { APP_VERSION_CODE, type VersionCheckResult } from './lib/version'
 
@@ -38,6 +39,7 @@ function useApp_() {
   const [otpNote, setOtpNote] = useState<string>('')
   const [user, setUser] = useState<UserProfile | null>(null)
   const [telemetry, setTelemetry] = useState<TelemetryStats | null>(null)
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [role, setRoleState] = useState<Role>('student')
   const [tab, setTabState] = useState<Tab>('home')
   const [tabHistory, setTabHistory] = useState<Tab[]>([])
@@ -297,6 +299,30 @@ function useApp_() {
         ? ME.admin
         : ME.student
 
+  useEffect(() => {
+    setAvatarUrl(getLocalAvatar(activeMe.roll))
+  }, [activeMe.roll])
+
+  const updateProfile = async (payload: { name?: string; avatarDataUrl?: string | null }) => {
+    if (payload.avatarDataUrl !== undefined) {
+      setLocalAvatar(activeMe.roll, payload.avatarDataUrl)
+      setAvatarUrl(payload.avatarDataUrl)
+    }
+    if (typeof payload.name === 'string') {
+      const clean = payload.name.trim().replace(/\s+/g, ' ')
+      if (getStoredToken()) {
+        const res = await apiFetch<{ ok: boolean; user: UserProfile }>('/api/me', {
+          method: 'PATCH',
+          body: JSON.stringify({ name: clean }),
+        })
+        if (res.user) setUser(res.user)
+      } else if (user) {
+        setUser({ ...user, name: clean })
+      }
+    }
+    toast('Profile updated')
+  }
+
   return {
     phase,
     setPhase,
@@ -307,6 +333,8 @@ function useApp_() {
     otpNote,
     user,
     activeMe,
+    avatarUrl,
+    updateProfile,
     telemetry,
     role,
     setRole,
