@@ -5,8 +5,8 @@ import { Button, Card, Crest, Eyebrow, Icon, Input, cn } from '../ui'
 export function Splash() {
   const { setPhase } = useApp()
   return (
-    <div className="h-full flex flex-col px-7 pt-6 pb-8 overflow-y-auto no-scrollbar">
-      <div className="relative h-36 -mx-2 shrink-0 rounded-2xl overflow-hidden border border-hair anim-rise">
+    <div className="h-full flex flex-col px-6 pt-3 pb-7 overflow-y-auto no-scrollbar">
+      <div className="relative h-36 rounded-2xl overflow-hidden border border-hair shrink-0 anim-rise">
         <img src="/images/iiitt-campus.jpg" alt="IIIT Tiruchirappalli Campus" className="w-full h-full object-cover opacity-80" />
         <div className="absolute inset-0 bg-gradient-to-t from-paper via-paper/35 to-transparent" />
         <div className="absolute bottom-3 left-3">

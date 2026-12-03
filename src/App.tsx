@@ -53,7 +53,7 @@ function Shell() {
 function Toasts() {
   const { toasts } = useApp()
   return (
-    <div className="absolute inset-x-0 top-0 z-[60] px-4 pt-[max(env(safe-area-inset-top),52px)] flex flex-col gap-2 pointer-events-none">
+    <div className="absolute inset-x-0 top-0 z-[60] px-4 pt-3 sm:pt-[52px] flex flex-col gap-2 pointer-events-none">
       {toasts.map((t) => (
         <div key={t.id} className="anim-toast bg-ink text-ink-inv rounded-2xl px-4 min-h-12 py-3 flex items-center gap-3 shadow-lg">
           <span className={cn('w-6 h-6 rounded-full flex items-center justify-center shrink-0', t.tone === 'warn' ? 'bg-warn-bg text-warn' : t.tone === 'info' ? 'bg-card text-ink' : 'bg-safe-bg text-safe')}>

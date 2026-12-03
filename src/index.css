@@ -38,10 +38,12 @@
     color: var(--color-ink);
     -webkit-font-smoothing: antialiased;
     overscroll-behavior: none;
+    touch-action: manipulation;
   }
   button {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+    user-select: none;
   }
   input,
   textarea,
