@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { setCors } from './_lib/auth.js';
 
-export const LATEST_APP_VERSION = '1.7.2';
-export const LATEST_VERSION_CODE = 12;
+export const LATEST_APP_VERSION = '1.7.3';
+export const LATEST_VERSION_CODE = 13;
 export const MIN_SUPPORTED_CODE = 1;
 export const APK_DOWNLOAD_URL = 'https://github.com/Syed-Haseeb97/iiitt-portal-app/releases/latest/download/IIITT-Student-Portal.apk';
 
