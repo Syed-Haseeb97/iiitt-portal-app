@@ -127,7 +127,7 @@ export function SignIn() {
 }
 
 export function Inbox() {
-  const { email, setPhase, verifyOtp, requestOtp, devOtpPreview, otpNote, toast } = useApp()
+  const { email, setPhase, verifyOtp, requestOtp, otpNote, toast } = useApp()
   const [code, setCode] = useState('')
   const [verifying, setVerifying] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -184,16 +184,6 @@ export function Inbox() {
         <Eyebrow>6-digit code sent to</Eyebrow>
         <p className="mt-1.5 font-mono text-[14px] break-all">{email || '241101@iiitt.ac.in'}</p>
         <p className="mt-2 text-[12.5px] text-graphite leading-relaxed">{otpNote || 'Expires in 15 minutes.'}</p>
-        {devOtpPreview && (
-          <button
-            type="button"
-            onClick={() => { setCode(devOtpPreview); submitCode(devOtpPreview) }}
-            className="mt-3 w-full rounded-xl border border-safe/40 bg-safe-bg px-3.5 py-2.5 text-left"
-          >
-            <div className="font-mono text-[10px] uppercase tracking-wider text-safe">Sandbox preview code (tap to verify)</div>
-            <div className="mt-0.5 font-mono text-[20px] font-semibold tracking-[0.25em] text-ink">{devOtpPreview}</div>
-          </button>
-        )}
       </Card>
 
       <div className="mt-5 shrink-0 space-y-3">

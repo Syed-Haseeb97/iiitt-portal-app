@@ -19,12 +19,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ORDER BY created_at DESC
       LIMIT 100
     `;
-    const students = await sql`
-      SELECT roll_number, name, branch_code, semester
-      FROM users
-      WHERE role IN ('student', 'cr') AND active = TRUE
-      ORDER BY roll_number ASC
-    `;
+    const canViewRoster = ['lecturer', 'admin'].includes(user.role);
+    const students = canViewRoster
+      ? await sql`
+          SELECT roll_number, name, branch_code, semester
+          FROM users
+          WHERE role IN ('student', 'cr') AND active = TRUE
+          ORDER BY roll_number ASC
+        `
+      : [];
     return res.status(200).json({
       ok: true,
       sessions: rows.map((r) => ({

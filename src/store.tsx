@@ -35,7 +35,6 @@ const AUDIT_ACTOR: Record<Role, string> = { student: '241101', cr: '241120', lec
 function useApp_() {
   const [phase, setPhase] = useState<Phase>('splash')
   const [email, setEmail] = useState('')
-  const [devOtpPreview, setDevOtpPreview] = useState<string | null>(null)
   const [otpNote, setOtpNote] = useState<string>('')
   const [user, setUser] = useState<UserProfile | null>(null)
   const [telemetry, setTelemetry] = useState<TelemetryStats | null>(null)
@@ -171,13 +170,12 @@ function useApp_() {
   }, [phase, prefs.notices, tick, toast])
 
   const requestOtp = async (targetEmail: string) => {
-    const res = await apiFetch<{ ok: boolean; email: string; message: string; devPreviewCode?: string }>('/api/auth/request-otp', {
+    const res = await apiFetch<{ ok: boolean; email: string; message: string }>('/api/auth/request-otp', {
       method: 'POST',
       body: JSON.stringify({ email: targetEmail }),
     })
     setEmail(res.email)
     setOtpNote(res.message)
-    setDevOtpPreview(res.devPreviewCode ?? null)
     return res
   }
 
@@ -190,7 +188,6 @@ function useApp_() {
     setUser(res.user)
     setTelemetry(res.telemetry)
     setRoleState(res.user.role)
-    setDevOtpPreview(null)
     if (res.user.prefs) setPrefsState((p) => ({ ...p, ...res.user.prefs }))
     setPhase('app')
     initDeviceNotifications((t, b) => toast(`${t}: ${b}`, 'info'))
@@ -280,7 +277,6 @@ function useApp_() {
     setTabHistory([])
     setRoleState('student')
     setEmail('')
-    setDevOtpPreview(null)
   }
 
   const activeMe = user
@@ -329,7 +325,6 @@ function useApp_() {
     hydrating,
     email,
     setEmail,
-    devOtpPreview,
     otpNote,
     user,
     activeMe,

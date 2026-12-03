@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { getSql } from './db.js';
+import { parseTargetBranch } from './auth.js';
 
 interface ServiceAccount {
   project_id: string;
@@ -78,12 +79,36 @@ export async function broadcastPushNotification(params: {
   }
 
   const sql = getSql();
-  const rows = await sql`
-    SELECT DISTINCT pt.token
-    FROM push_tokens pt
-    JOIN users u ON u.id = pt.user_id
-    WHERE u.active = TRUE
-  `;
+  const target = parseTargetBranch(params.targetBranch);
+
+  let rows: Array<Record<string, unknown>> = [];
+  if (target.allBranches) {
+    rows = await sql`
+      SELECT DISTINCT pt.token
+      FROM push_tokens pt
+      JOIN users u ON u.id = pt.user_id
+      WHERE u.active = TRUE
+    `;
+  } else if (target.branchCode && target.semester) {
+    rows = await sql`
+      SELECT DISTINCT pt.token
+      FROM push_tokens pt
+      JOIN users u ON u.id = pt.user_id
+      WHERE u.active = TRUE
+        AND u.branch_code = ${target.branchCode}
+        AND UPPER(u.semester) = ${target.semester.toUpperCase()}
+    `;
+  } else if (target.branchCode) {
+    rows = await sql`
+      SELECT DISTINCT pt.token
+      FROM push_tokens pt
+      JOIN users u ON u.id = pt.user_id
+      WHERE u.active = TRUE
+        AND u.branch_code = ${target.branchCode}
+    `;
+  } else {
+    rows = [];
+  }
   const tokens = rows.map((r) => String(r.token)).filter(Boolean);
   if (tokens.length === 0) {
     return { sent: 0, skippedReason: 'No registered device push tokens yet' };

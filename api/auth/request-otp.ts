@@ -79,7 +79,7 @@ async function sendOtpEmail(params: { to: string; code: string; subtitle: string
     }
   }
 
-  return { delivered: false, note: 'Mail relay unavailable; preview code enabled.' };
+  return { delivered: false, note: 'Email delivery service is currently unavailable.' };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -119,14 +119,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     `;
 
     const mail = await sendOtpEmail({ to: email, code, subtitle });
+    if (!mail.delivered) {
+      await sql`DELETE FROM otp_tokens WHERE id = ${id}`;
+      return res.status(503).json({
+        ok: false,
+        error: 'Failed to send verification email. Please try again in a moment.',
+      });
+    }
 
     return res.status(200).json({
       ok: true,
       email,
-      emailDelivered: mail.delivered,
+      emailDelivered: true,
       message: mail.note,
       expiresInSeconds: 900,
-      ...(mail.delivered ? {} : { devPreviewCode: code }),
     });
   } catch (err: unknown) {
     console.error('[auth/request-otp]', err);

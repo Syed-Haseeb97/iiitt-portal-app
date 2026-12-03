@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { ensureSchema, getSql, getTelemetryStats } from './_lib/db.js';
-import { requireAuth, setCors } from './_lib/auth.js';
+import { defaultTargetForUser, matchesTargetBranch, requireAuth, setCors } from './_lib/auth.js';
 import { broadcastPushNotification } from './_lib/fcm.js';
 import { notifyDiscordActivity } from './_lib/discord.js';
 
@@ -33,7 +33,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       LIMIT 100
     `;
 
-    const notices = rows.map((r) => ({
+    const visibleRows = ['student', 'cr'].includes(user.role)
+      ? rows.filter((r) => matchesTargetBranch(String(r.target_branch), user))
+      : rows;
+
+    const notices = visibleRows.map((r) => ({
       id: r.id,
       title: r.title,
       body: r.body,
@@ -60,7 +64,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const title = String(body.title || '').trim();
     const content = String(body.body || '').trim();
     const category = ['Academic', 'Exam', 'CR Updates'].includes(String(body.category)) ? String(body.category) : 'CR Updates';
-    const target = String(body.target || 'CSE, SEM IV').trim();
+    const target = user.role === 'cr' ? defaultTargetForUser(user) : String(body.target || 'CSE, SEM I').trim();
     const eventAt = body.eventAt ? new Date(body.eventAt).toISOString() : null;
 
     if (!title || !content) {
@@ -125,7 +129,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const existing = await sql`SELECT id, author_id, owner_role FROM notices WHERE id = ${body.id}`;
     if (existing.length === 0) return res.status(404).json({ error: 'Notice not found.' });
-    if (user.role !== 'admin' && existing[0].author_id !== user.id && existing[0].owner_role !== user.role) {
+    if (user.role !== 'admin' && existing[0].author_id !== user.id) {
       return res.status(403).json({ error: 'You can only edit your own notices.' });
     }
 
@@ -151,7 +155,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const existing = await sql`SELECT id, title, author_id, owner_role FROM notices WHERE id = ${id}`;
     if (existing.length === 0) return res.status(404).json({ error: 'Notice not found.' });
-    if (user.role !== 'admin' && existing[0].author_id !== user.id && existing[0].owner_role !== user.role) {
+    if (user.role !== 'admin' && existing[0].author_id !== user.id) {
       return res.status(403).json({ error: 'You can only delete your own notices.' });
     }
 

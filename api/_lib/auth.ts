@@ -51,10 +51,15 @@ const COURSE_CODE_MAP: Record<string, string> = {
   '14': 'ECE (VLSI Design)',
 };
 
-const getJwtSecret = () => {
-  const secret = process.env.JWT_SECRET || process.env.DATABASE_URL || 'iiitt-dev-fallback-secret-change-in-prod';
-  return new TextEncoder().encode(secret);
+const requireJwtSecret = (): string => {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret) {
+    throw new Error('Server signing secret (JWT_SECRET) is not configured.');
+  }
+  return secret;
 };
+
+const getJwtSecret = () => new TextEncoder().encode(requireJwtSecret());
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -66,8 +71,68 @@ export function isValidInstitutionalEmail(email: string): boolean {
 }
 
 export function hashOtp(email: string, code: string): string {
-  const secret = process.env.JWT_SECRET || 'iiitt-otp-salt';
-  return crypto.createHmac('sha256', secret).update(`${normalizeEmail(email)}:${code.trim()}`).digest('hex');
+  return crypto.createHmac('sha256', requireJwtSecret()).update(`${normalizeEmail(email)}:${code.trim()}`).digest('hex');
+}
+
+const BRANCH_LABEL_TO_CODE: Record<string, string> = {
+  CSE: '11',
+  ECE: '12',
+  'CSE AI&DS': '13',
+  'AI&DS': '13',
+  VLSI: '14',
+};
+
+const BRANCH_CODE_TO_LABEL: Record<string, string> = {
+  '11': 'CSE',
+  '12': 'ECE',
+  '13': 'CSE AI&DS',
+  '14': 'VLSI',
+};
+
+export function defaultTargetForUser(user: { branchCode: string; semester: string }): string {
+  const label = BRANCH_CODE_TO_LABEL[user.branchCode] || 'CSE';
+  const sem = user.semester || 'I';
+  return `${label}, SEM ${sem}`;
+}
+
+export function parseTargetBranch(target: string): { allBranches: boolean; branchCode?: string; semester?: string } {
+  const clean = target.trim().toUpperCase();
+  if (!clean || clean === 'ALL BRANCHES' || clean === 'ALL') {
+    return { allBranches: true };
+  }
+  // Support roll-prefix targets like "2611", "2612", "2411"
+  const rollPrefix = clean.match(/^(\d{2})(11|12|13|14)$/);
+  if (rollPrefix) {
+    const intake = rollPrefix[1]!;
+    const branchCode = rollPrefix[2]!;
+    const semester = intake === '26' ? 'I' : intake === '25' ? 'III' : intake === '24' ? 'IV' : undefined;
+    return { allBranches: false, branchCode, semester };
+  }
+  // Support "CSE, SEM I" / "ECE, SEM IV" / "CSE AI&DS, SEM I"
+  const semMatch = clean.match(/SEM\s+(I|II|III|IV|V|VI|VII|VIII)\b/);
+  const semester = semMatch?.[1];
+  let branchCode: string | undefined;
+  for (const [label, code] of Object.entries(BRANCH_LABEL_TO_CODE)) {
+    if (clean.includes(label)) {
+      branchCode = code;
+      break;
+    }
+  }
+  if (!branchCode) {
+    if (clean.includes('11')) branchCode = '11';
+    else if (clean.includes('12')) branchCode = '12';
+    else if (clean.includes('13')) branchCode = '13';
+    else if (clean.includes('14')) branchCode = '14';
+  }
+  return { allBranches: false, branchCode, semester };
+}
+
+export function matchesTargetBranch(target: string, user: { branchCode: string; semester: string }): boolean {
+  const parsed = parseTargetBranch(target);
+  if (parsed.allBranches) return true;
+  if (parsed.branchCode && parsed.branchCode !== user.branchCode) return false;
+  if (parsed.semester && user.semester && parsed.semester !== user.semester.toUpperCase()) return false;
+  return Boolean(parsed.branchCode || parsed.semester);
 }
 
 export function inferStudentFromIdentifier(identifier: string): {
