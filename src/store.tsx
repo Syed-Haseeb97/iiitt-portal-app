@@ -31,6 +31,7 @@ export type Toast = { id: number; msg: string; tone: 'ok' | 'info' | 'warn' }
 const AUDIT_ACTOR: Record<Role, string> = { student: '241101', cr: '241120', lecturer: 'FAC-0417', admin: 'ADM-0102' }
 const CACHE_KEY = 'iiitt_portal_cache_v1'
 const READ_NOTICES_KEY = 'iiitt_read_notices_v1'
+const OTP_COOLDOWN_KEY = 'iiitt_otp_cooldown_until_v1'
 const DEFAULT_PREFS = { notices: true, exams: true, attendance: true, cr: true, email: false }
 
 interface PortalCache {
@@ -94,6 +95,22 @@ function useApp_() {
   const [phase, setPhase] = useState<Phase>('splash')
   const [email, setEmail] = useState('')
   const [otpNote, setOtpNote] = useState<string>('')
+  const [otpCooldownUntil, setOtpCooldownUntil] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem(OTP_COOLDOWN_KEY) || '0')
+      return Number.isFinite(raw) && raw > Date.now() ? raw : 0
+    } catch {
+      return 0
+    }
+  })
+  const [otpCooldownSecs, setOtpCooldownSecs] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem(OTP_COOLDOWN_KEY) || '0')
+      return Number.isFinite(raw) && raw > Date.now() ? Math.ceil((raw - Date.now()) / 1000) : 0
+    } catch {
+      return 0
+    }
+  })
   const [user, setUser] = useState<UserProfile | null>(null)
   const [telemetry, setTelemetry] = useState<TelemetryStats | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
@@ -365,20 +382,55 @@ function useApp_() {
     return () => clearInterval(timer)
   }, [phase, tick, toast])
 
+  useEffect(() => {
+    if (!otpCooldownUntil) {
+      setOtpCooldownSecs(0)
+      return
+    }
+    const tickCooldown = () => {
+      const rem = Math.max(0, Math.ceil((otpCooldownUntil - Date.now()) / 1000))
+      setOtpCooldownSecs(rem)
+      if (rem <= 0) {
+        setOtpCooldownUntil(0)
+        try { localStorage.removeItem(OTP_COOLDOWN_KEY) } catch { /* ignore */ }
+      }
+    }
+    tickCooldown()
+    const timer = setInterval(tickCooldown, 1000)
+    return () => clearInterval(timer)
+  }, [otpCooldownUntil])
+
+  const startOtpCooldown = useCallback((seconds: number) => {
+    const until = Date.now() + Math.max(1, seconds) * 1000
+    setOtpCooldownUntil(until)
+    setOtpCooldownSecs(Math.max(1, seconds))
+    try { localStorage.setItem(OTP_COOLDOWN_KEY, String(until)) } catch { /* ignore */ }
+  }, [])
+
   const requestOtp = async (targetEmail: string) => {
-    const res = await apiFetch<{ ok: boolean; email: string; message: string }>('/api/auth/request-otp', {
-      method: 'POST',
-      body: JSON.stringify({ email: targetEmail }),
-    })
-    setEmail(res.email)
-    setOtpNote(res.message)
-    return res
+    try {
+      const res = await apiFetch<{ ok: boolean; email: string; message: string; cooldownSeconds?: number }>('/api/auth/request-otp', {
+        method: 'POST',
+        body: JSON.stringify({ email: targetEmail }),
+        timeoutMs: 25000,
+      })
+      setEmail(res.email)
+      setOtpNote(res.message)
+      startOtpCooldown(res.cooldownSeconds ?? 60)
+      return res
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.retryAfterSeconds && err.retryAfterSeconds > 0) {
+        startOtpCooldown(err.retryAfterSeconds)
+      }
+      throw err
+    }
   }
 
   const verifyOtp = async (targetEmail: string, code: string) => {
     const res = await apiFetch<{ ok: boolean; token: string; user: UserProfile; telemetry: TelemetryStats }>('/api/auth/verify-otp', {
       method: 'POST',
       body: JSON.stringify({ email: targetEmail, code }),
+      timeoutMs: 25000,
     })
     setStoredToken(res.token)
     setUser(res.user)
@@ -592,6 +644,7 @@ function useApp_() {
     email,
     setEmail,
     otpNote,
+    otpCooldownSecs,
     user,
     activeMe,
     avatarUrl,

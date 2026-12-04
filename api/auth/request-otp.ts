@@ -119,12 +119,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const [rate] = await sql`
       SELECT
         COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '60 seconds')::int AS recent_1m,
-        COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS recent_1h
+        COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS recent_1h,
+        MAX(created_at) FILTER (WHERE created_at > NOW() - INTERVAL '60 seconds') AS latest_recent
       FROM otp_tokens
       WHERE email = ${email}
     `;
     if (Number(rate?.recent_1m ?? 0) > 0) {
-      return res.status(429).json({ error: 'Please wait 60 seconds before requesting another sign-in code.' });
+      const latestMs = rate?.latest_recent ? new Date(String(rate.latest_recent)).getTime() : Date.now();
+      const retryAfterSeconds = Math.max(1, Math.min(60, Math.ceil((latestMs + 60_000 - Date.now()) / 1000)));
+      return res.status(429).json({
+        error: `Please wait ${retryAfterSeconds}s before requesting another sign-in code.`,
+        retryAfterSeconds,
+      });
     }
     if (Number(rate?.recent_1h ?? 0) >= 5) {
       return res.status(429).json({ error: 'Too many sign-in codes requested this hour. Please try again later.' });
@@ -162,6 +168,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       emailDelivered: true,
       message: mail.note,
       expiresInSeconds: 900,
+      cooldownSeconds: 60,
     });
   } catch (err: unknown) {
     console.error('[auth/request-otp]', err);

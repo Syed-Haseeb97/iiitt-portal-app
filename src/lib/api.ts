@@ -7,6 +7,7 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly isNetwork = false,
     public readonly isTimeout = false,
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -82,8 +83,10 @@ export async function apiFetch<T>(path: string, init: ApiFetchOptions = {}): Pro
       }
 
       if (!res.ok) {
-        const msg = (data as { error?: string })?.error || `Request failed (${res.status})`;
-        const err = new ApiError(msg, res.status);
+        const parsed = data as { error?: string; retryAfterSeconds?: number };
+        const msg = parsed?.error || `Request failed (${res.status})`;
+        const retryAfter = typeof parsed?.retryAfterSeconds === 'number' ? parsed.retryAfterSeconds : undefined;
+        const err = new ApiError(msg, res.status, false, false, retryAfter);
         if (err.isRetryable && attempt < maxAttempts - 1) {
           await new Promise((r) => setTimeout(r, 300 * 2 ** attempt + Math.random() * 150));
           continue;

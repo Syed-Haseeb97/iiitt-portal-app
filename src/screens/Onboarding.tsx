@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useApp } from '../store'
 import { Button, Card, Crest, Eyebrow, Icon, Input, cn } from '../ui'
 
@@ -41,7 +41,7 @@ const DOMAIN = '@iiitt.ac.in'
 export const isValidEmail = (v: string) => /^[a-z0-9._-]+@iiitt\.ac\.in$/i.test(v.trim())
 
 export function SignIn() {
-  const { email, setEmail, setPhase, requestOtp, toast } = useApp()
+  const { email, setEmail, setPhase, requestOtp, otpCooldownSecs, toast } = useApp()
   const [touched, setTouched] = useState(false)
   const [sending, setSending] = useState(false)
   const [apiErr, setApiErr] = useState<string | null>(null)
@@ -63,7 +63,7 @@ export function SignIn() {
   const send = async () => {
     setTouched(true)
     setApiErr(null)
-    if (!valid || sending) return
+    if (!valid || sending || otpCooldownSecs > 0) return
     setSending(true)
     try {
       await requestOtp(v)
@@ -113,13 +113,18 @@ export function SignIn() {
           {msg?.t === 'err' && <Icon name="alert" size={17} className="absolute right-4 top-1/2 -translate-y-1/2 text-risk" />}
         </div>
         {msg && <div className={cn('mt-2 font-mono text-[10.5px] uppercase tracking-wider', msg.t === 'ok' ? 'text-safe' : msg.t === 'err' ? 'text-risk' : 'text-graphite')}>{msg.s}</div>}
+        {otpCooldownSecs > 0 && (
+          <div className="mt-2 font-mono text-[10.5px] uppercase tracking-wider text-warn">
+            Cooldown active · Wait 0:{String(otpCooldownSecs).padStart(2, '0')}
+          </div>
+        )}
       </div>
 
       <div className="min-h-6 flex-1" />
 
       <div className="shrink-0 pt-3">
-        <Button size="lg" onClick={send} disabled={sending} className={cn('w-full', !valid && 'opacity-60')}>
-          {sending ? 'Sending OTP…' : 'Send OTP'}
+        <Button size="lg" onClick={send} disabled={sending || otpCooldownSecs > 0} className={cn('w-full', (!valid || otpCooldownSecs > 0) && 'opacity-60')}>
+          {sending ? 'Sending OTP…' : otpCooldownSecs > 0 ? <>Send OTP in <span className="font-mono">0:{String(otpCooldownSecs).padStart(2, '0')}</span></> : 'Send OTP'}
         </Button>
       </div>
     </div>
@@ -127,17 +132,11 @@ export function SignIn() {
 }
 
 export function Inbox() {
-  const { email, setPhase, verifyOtp, requestOtp, otpNote, toast } = useApp()
+  const { email, setPhase, verifyOtp, requestOtp, otpNote, otpCooldownSecs, toast } = useApp()
   const [code, setCode] = useState('')
   const [verifying, setVerifying] = useState(false)
+  const [resending, setResending] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [secs, setSecs] = useState(30)
-
-  useEffect(() => {
-    if (secs <= 0) return
-    const t = setTimeout(() => setSecs((s) => s - 1), 1000)
-    return () => clearTimeout(t)
-  }, [secs])
 
   const submitCode = async (overrideCode?: string) => {
     const clean = (overrideCode ?? code).replace(/\D/g, '').slice(0, 6)
@@ -159,12 +158,15 @@ export function Inbox() {
   }
 
   const resend = async () => {
+    if (resending || otpCooldownSecs > 0) return
+    setResending(true)
     try {
       await requestOtp(email)
-      setSecs(30)
       toast('A new code was sent')
     } catch (e: unknown) {
       toast(e instanceof Error ? e.message : 'Could not resend code', 'warn')
+    } finally {
+      setResending(false)
     }
   }
 
@@ -217,8 +219,8 @@ export function Inbox() {
         <Button size="lg" onClick={() => submitCode()} disabled={verifying || code.length !== 6}>
           {verifying ? 'Verifying…' : 'Verify & Sign In'}
         </Button>
-        <Button variant="quiet" size="md" disabled={secs > 0} onClick={resend} className="text-graphite">
-          {secs > 0 ? <>Resend code in <span className="font-mono">0:{String(secs).padStart(2, '0')}</span></> : 'Resend code'}
+        <Button variant="quiet" size="md" disabled={resending || otpCooldownSecs > 0} onClick={resend} className="text-graphite">
+          {resending ? 'Sending…' : otpCooldownSecs > 0 ? <>Resend code in <span className="font-mono">0:{String(otpCooldownSecs).padStart(2, '0')}</span></> : 'Resend code'}
         </Button>
       </div>
     </div>
