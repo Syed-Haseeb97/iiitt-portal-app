@@ -1,17 +1,31 @@
-name: Scheduled Notice Reminders & Daily Digest
+name: Scheduled 24h Notifications & Daily Telemetry
 
 on:
   schedule:
-    # Runs every 15 minutes to dispatch exact 24h-prior notice notifications and daily Discord digest
     - cron: '*/15 * * * *'
   workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cron-notifications
+  cancel-in-progress: false
 
 jobs:
   trigger-cron:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: ${{ vars.PORTAL_API_URL != '' }}
     steps:
       - name: Trigger /api/cron/notifications
+        env:
+          PORTAL_API_URL: ${{ vars.PORTAL_API_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -sfS -X POST "${{ vars.PORTAL_API_URL }}/api/cron/notifications" \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET secret is not configured" >&2
+            exit 1
+          fi
+          curl -sfS --connect-timeout 10 --max-time 30 \
+            -X POST "${PORTAL_API_URL%/}/api/cron/notifications" \
+            -H "Authorization: Bearer ${CRON_SECRET}"

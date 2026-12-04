@@ -10,6 +10,7 @@ import {
   OFFICIAL_FACULTY_ROSTER,
   setCors,
   signSessionToken,
+  timingSafeEqualHex,
   type PortalRole,
 } from '../_lib/auth.js';
 import { notifyDiscordLogin } from '../_lib/discord.js';
@@ -32,7 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const sql = getSql();
     const tokens = await sql`
-      SELECT id, code_hash, expires_at, attempts, used_at
+      SELECT id, expires_at, attempts
       FROM otp_tokens
       WHERE email = ${email} AND used_at IS NULL
       ORDER BY created_at DESC
@@ -51,32 +52,60 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(429).json({ error: 'Too many invalid attempts. Request a new code.' });
     }
 
+    // Atomically claim an attempt slot to prevent concurrent brute-force TOCTOU races
+    const claimed = await sql`
+      UPDATE otp_tokens
+      SET attempts = attempts + 1
+      WHERE id = ${tok.id}
+        AND used_at IS NULL
+        AND expires_at > NOW()
+        AND attempts < 5
+      RETURNING id, code_hash
+    `;
+    if (claimed.length === 0) {
+      return res.status(429).json({ error: 'Sign-in code expired or exceeded attempts. Request a new code.' });
+    }
+
     const expectedHash = hashOtp(email, code);
-    if (expectedHash !== tok.code_hash) {
-      await sql`UPDATE otp_tokens SET attempts = attempts + 1 WHERE id = ${tok.id}`;
+    if (!timingSafeEqualHex(expectedHash, String(claimed[0].code_hash))) {
       return res.status(401).json({ error: 'Incorrect 6-digit code.' });
     }
 
-    await sql`UPDATE otp_tokens SET used_at = NOW() WHERE id = ${tok.id}`;
+    // Atomically consume the OTP so concurrent valid requests cannot mint duplicate sessions
+    const consumed = await sql`
+      UPDATE otp_tokens
+      SET used_at = NOW()
+      WHERE id = ${tok.id} AND used_at IS NULL
+      RETURNING id
+    `;
+    if (consumed.length === 0) {
+      return res.status(401).json({ error: 'Sign-in code was already used. Request a new code.' });
+    }
 
+    const faculty = OFFICIAL_FACULTY_ROSTER[email];
+    const inferred = inferStudentFromIdentifier(email);
+    const lookupRoll = faculty ? faculty.staffId : inferred.rollNumber;
+
+    // Match by email or canonical roll_number (handles faculty email aliases like FAC-ECE-01 and 2026xxxx/26xxxx)
     let userRows = await sql`
       SELECT id, email, name, roll_number, role, branch_code, branch_name, semester, section, active, prefs
       FROM users
-      WHERE email = ${email}
+      WHERE email = ${email} OR roll_number = ${lookupRoll}
+      ORDER BY CASE WHEN email = ${email} THEN 0 ELSE 1 END
+      LIMIT 1
     `;
 
     let isNewMember = false;
     if (userRows.length === 0) {
-      const faculty = OFFICIAL_FACULTY_ROSTER[email];
       if (faculty) {
         const userId = `u-${faculty.staffId.toLowerCase()}`;
         userRows = await sql`
           INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section, last_seen_at)
           VALUES (${userId}, ${email}, ${faculty.name}, ${faculty.staffId}, 'lecturer', '11', ${faculty.department}, '', ${faculty.designation}, NOW())
+          ON CONFLICT (roll_number) DO UPDATE SET last_seen_at = NOW()
           RETURNING id, email, name, roll_number, role, branch_code, branch_name, semester, section, active, prefs
         `;
       } else {
-        const inferred = inferStudentFromIdentifier(email);
         const role: PortalRole = isDesignatedCR(inferred.rollNumber) ? 'cr' : 'student';
         const displayName = role === 'cr' ? `CR ${inferred.rollNumber}` : `Student ${inferred.rollNumber}`;
         const userId = `u-${inferred.rollNumber.toLowerCase()}-${crypto.randomUUID().slice(0, 4)}`;
@@ -84,12 +113,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         userRows = await sql`
           INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section, last_seen_at)
           VALUES (${userId}, ${email}, ${displayName}, ${inferred.rollNumber}, ${role}, ${inferred.branchCode}, ${inferred.branchName}, ${inferred.semester}, ${`Batch ${inferred.labBatch}`}, NOW())
+          ON CONFLICT (roll_number) DO UPDATE SET last_seen_at = NOW()
           RETURNING id, email, name, roll_number, role, branch_code, branch_name, semester, section, active, prefs
         `;
       }
       isNewMember = true;
     } else {
       const current = userRows[0];
+      if (!current.active) {
+        return res.status(403).json({ error: 'Account is deactivated.' });
+      }
       const shouldPromoteCR = current.role === 'student' && isDesignatedCR(current.roll_number || email);
       if (shouldPromoteCR) {
         userRows = await sql`
@@ -145,7 +178,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (err: unknown) {
     console.error('[auth/verify-otp]', err);
-    const msg = err instanceof Error ? err.message : 'Verification failed';
-    return res.status(500).json({ error: msg });
+    return res.status(500).json({ error: 'Verification failed. Please try again.' });
   }
 }

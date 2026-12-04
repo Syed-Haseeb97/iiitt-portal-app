@@ -4,9 +4,26 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, max-age=0" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/|docs/|images/|assets/|favicon\\.png|manifest\\.json).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|docs/|images/|assets/|\\.well-known/|favicon\\.png|manifest\\.json|robots\\.txt|sw\\.js).*)", "destination": "/index.html" }
   ],
   "crons": [
     {

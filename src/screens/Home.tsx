@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { COURSE_NAMES, getISTMinutesNow, getISTTodayKey, getSlotState, ledgerFor, pctOf, statusLabel, statusOf, timetableForUser, type Subject, type Tone } from '../data'
+import { COURSE_NAMES, getISTMinutesNow, getISTTodayKey, getSlotState, isISTSunday, ledgerFor, pctOf, statusLabel, statusOf, timetableForUser, type Subject, type Tone } from '../data'
 import { pickGreeting } from '../lib/greetings'
 import { useApp } from '../store'
-import { Icon, Pill, Screen, Sheet, Skeleton, Spinner, cn, toneText, useLoading } from '../ui'
+import { EmptyState, Icon, Pill, Screen, Sheet, Skeleton, Spinner, cn, toneText, useLoading } from '../ui'
 
 const fmt = (n: number) => n.toFixed(1)
 const fill: Record<Tone, string> = { safe: 'bg-safe', warn: 'bg-warn', risk: 'bg-risk' }
@@ -41,10 +41,16 @@ export function Home() {
   const T = subjects.reduce((s, x) => s + x.total, 0)
   const pct = pctOf(A, T)
   const tone = T === 0 ? 'safe' : statusOf(pct)
+  const sunday = isISTSunday()
   const todayKey = getISTTodayKey()
-  const today = timetableForUser(user?.branchCode, activeMe.sem, activeMe.roll)[todayKey] || []
+  const today = sunday ? [] : timetableForUser(user?.branchCode, activeMe.sem, activeMe.roll)[todayKey] || []
   const upcomingDeadlines = deadlines.filter((d) => new Date(d.dueAt).getTime() >= Date.now())
-  const ranked = [...subjects].sort((a, b) => pctOf(a.attended, a.total) - pctOf(b.attended, b.total))
+  const ranked = [...subjects].sort((a, b) => {
+    if (a.total === 0 && b.total === 0) return a.code.localeCompare(b.code)
+    if (a.total === 0) return 1
+    if (b.total === 0) return -1
+    return pctOf(a.attended, a.total) - pctOf(b.attended, b.total)
+  })
   const isStudent = role === 'student' || role === 'cr'
   const isDefaultName = /^(Student|CR)\s+\d+/i.test(activeMe.name)
   const greetingName = isStudent && isDefaultName ? activeMe.roll : activeMe.first
@@ -159,9 +165,13 @@ export function Home() {
               action={<button onClick={() => setTab('timetable')} className="flex h-11 items-center gap-0.5 text-[13px] font-medium text-accent">Full timetable<Icon name="right" size={15} /></button>}
             />
             <ol className="overflow-hidden rounded-[20px] bg-card">
-              {today.map((s, i) => {
+              {today.length === 0 ? (
+                <li className="px-4 py-5 text-center text-[13px] text-graphite">
+                  {sunday ? 'Sunday — no classes scheduled today.' : 'No classes scheduled today.'}
+                </li>
+              ) : today.map((s, i) => {
                 const sub = subjects.find((x) => x.code === s.code)
-                const state = getSlotState(s.start, s.end, true, nowMins)
+                const state = getSlotState(s.start, s.end, !sunday, nowMins)
                 const now = state === 'now'
                 const done = state === 'done'
                 return (

@@ -8,6 +8,8 @@ interface ServiceAccount {
   private_key: string;
 }
 
+let cachedOAuthToken: { token: string; expiresAtMs: number; clientEmail: string } | null = null;
+
 function getServiceAccount(): ServiceAccount | null {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
   if (!raw) return null;
@@ -32,6 +34,14 @@ function base64Url(input: string | Buffer): string {
 }
 
 async function getGoogleAccessToken(sa: ServiceAccount): Promise<string | null> {
+  if (
+    cachedOAuthToken &&
+    cachedOAuthToken.clientEmail === sa.client_email &&
+    cachedOAuthToken.expiresAtMs - 60_000 > Date.now()
+  ) {
+    return cachedOAuthToken.token;
+  }
+
   const now = Math.floor(Date.now() / 1000);
   const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claim = base64Url(
@@ -56,14 +66,40 @@ async function getGoogleAccessToken(sa: ServiceAccount): Promise<string | null> 
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion,
     }),
+    signal: AbortSignal.timeout(5000),
   });
 
   if (!res.ok) {
     console.error('[fcm] Failed to mint Google access token:', await res.text());
     return null;
   }
-  const data = (await res.json()) as { access_token?: string };
+  const data = (await res.json()) as { access_token?: string; expires_in?: number };
+  if (data.access_token) {
+    cachedOAuthToken = {
+      token: data.access_token,
+      expiresAtMs: Date.now() + (data.expires_in ?? 3500) * 1000,
+      clientEmail: sa.client_email,
+    };
+  }
   return data.access_token || null;
+}
+
+function isPermanentTokenError(status: number, bodyText: string): boolean {
+  if (status === 404) return true;
+  if (status === 400) {
+    try {
+      const parsed = JSON.parse(bodyText) as {
+        error?: { message?: string; details?: Array<{ errorCode?: string }> };
+      };
+      const details = parsed?.error?.details ?? [];
+      if (details.some((d) => d.errorCode === 'UNREGISTERED')) return true;
+      const msg = String(parsed?.error?.message || '').toLowerCase();
+      return msg.includes('not a valid fcm registration token') || msg.includes('requested entity was not found');
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export async function broadcastPushNotification(params: {
@@ -72,7 +108,8 @@ export async function broadcastPushNotification(params: {
   noticeId: string;
   targetBranch: string;
   kind: 'instant' | 'reminder_24h';
-}): Promise<{ sent: number; skippedReason?: string }> {
+  channelId?: string;
+}): Promise<{ sent: number; failed?: number; skippedReason?: string }> {
   const sa = getServiceAccount();
   if (!sa) {
     return { sent: 0, skippedReason: 'FIREBASE_SERVICE_ACCOUNT_JSON not configured (device local/realtime notifications still active)' };
@@ -88,6 +125,7 @@ export async function broadcastPushNotification(params: {
       FROM push_tokens pt
       JOIN users u ON u.id = pt.user_id
       WHERE u.active = TRUE
+        AND COALESCE((u.prefs->>'notices')::boolean, TRUE) = TRUE
     `;
   } else if (target.branchCode && target.semester) {
     rows = await sql`
@@ -95,6 +133,7 @@ export async function broadcastPushNotification(params: {
       FROM push_tokens pt
       JOIN users u ON u.id = pt.user_id
       WHERE u.active = TRUE
+        AND COALESCE((u.prefs->>'notices')::boolean, TRUE) = TRUE
         AND u.branch_code = ${target.branchCode}
         AND UPPER(u.semester) = ${target.semester.toUpperCase()}
     `;
@@ -104,11 +143,22 @@ export async function broadcastPushNotification(params: {
       FROM push_tokens pt
       JOIN users u ON u.id = pt.user_id
       WHERE u.active = TRUE
+        AND COALESCE((u.prefs->>'notices')::boolean, TRUE) = TRUE
         AND u.branch_code = ${target.branchCode}
+    `;
+  } else if (target.semester) {
+    rows = await sql`
+      SELECT DISTINCT pt.token
+      FROM push_tokens pt
+      JOIN users u ON u.id = pt.user_id
+      WHERE u.active = TRUE
+        AND COALESCE((u.prefs->>'notices')::boolean, TRUE) = TRUE
+        AND UPPER(u.semester) = ${target.semester.toUpperCase()}
     `;
   } else {
     rows = [];
   }
+
   const tokens = rows.map((r) => String(r.token)).filter(Boolean);
   if (tokens.length === 0) {
     return { sent: 0, skippedReason: 'No registered device push tokens yet' };
@@ -120,47 +170,69 @@ export async function broadcastPushNotification(params: {
   }
 
   let sent = 0;
+  let failed = 0;
+  const staleTokens: string[] = [];
   const endpoint = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
+  const channelId = params.channelId || (params.kind === 'reminder_24h' ? 'iiitt_deadlines' : 'iiitt_notices');
+  const safeTitle = params.title.slice(0, 120);
+  const safeBody = params.body.slice(0, 240);
 
-  for (const token of tokens) {
-    try {
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: {
-            token,
-            notification: {
-              title: params.title,
-              body: params.body,
+  const CHUNK_SIZE = 25;
+  for (let i = 0; i < tokens.length; i += CHUNK_SIZE) {
+    const chunk = tokens.slice(i, i + CHUNK_SIZE);
+    await Promise.allSettled(
+      chunk.map(async (token) => {
+        try {
+          const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
             },
-            data: {
-              noticeId: params.noticeId,
-              targetBranch: params.targetBranch,
-              kind: params.kind,
-            },
-            android: {
-              priority: 'HIGH',
-              notification: {
-                channel_id: 'iiitt_notices',
+            body: JSON.stringify({
+              message: {
+                token,
+                notification: {
+                  title: safeTitle,
+                  body: safeBody,
+                },
+                data: {
+                  noticeId: params.noticeId,
+                  targetBranch: params.targetBranch,
+                  kind: params.kind,
+                },
+                android: {
+                  priority: 'HIGH',
+                  notification: {
+                    channel_id: channelId,
+                  },
+                },
               },
-            },
-          },
-        }),
-      });
-      if (resp.ok) {
-        sent++;
-      } else if (resp.status === 404 || resp.status === 400) {
-        // Remove stale unregistered device token
-        await sql`DELETE FROM push_tokens WHERE token = ${token}`;
-      }
-    } catch (err) {
-      console.error('[fcm] Push send error:', err);
-    }
+            }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (resp.ok) {
+            sent++;
+          } else {
+            failed++;
+            const errText = await resp.text().catch(() => '');
+            if (isPermanentTokenError(resp.status, errText)) {
+              staleTokens.push(token);
+            } else {
+              console.warn(`[fcm] Non-2xx (${resp.status}) for token:`, errText.slice(0, 200));
+            }
+          }
+        } catch (err) {
+          failed++;
+          console.error('[fcm] Push send error:', err);
+        }
+      })
+    );
   }
 
-  return { sent };
+  if (staleTokens.length > 0) {
+    await sql`DELETE FROM push_tokens WHERE token = ANY(${staleTokens})`;
+  }
+
+  return { sent, failed };
 }

@@ -8,6 +8,7 @@ import {
   getCourseDetails,
   getISTMinutesNow,
   getISTTodayKey,
+  isISTSunday,
   getSlotState,
   subjectByCode,
   timetableForUser,
@@ -46,6 +47,7 @@ async function downloadTimetablePdf(toast: (msg: string, tone?: 'ok' | 'info' | 
 export function Timetable() {
   const { user, activeMe, toast } = useApp()
   const loading = useLoading(500)
+  const sunday = isISTSunday()
   const todayKey = getISTTodayKey()
   const [day, setDay] = useState<(typeof DAYS)[number]>(todayKey)
   const [full, setFull] = useState(false)
@@ -113,7 +115,7 @@ export function Timetable() {
         ) : isFirstYear ? (
           <ul className="space-y-2">
             {CSE_PERIOD_COLUMNS.map((col) => {
-              const state = getSlotState(col.start, col.end, day === todayKey, nowMins)
+              const state = getSlotState(col.start, col.end, !sunday && day === todayKey, nowMins)
               const now = state === 'now'
               const done = state === 'done'
               if (col.isBreak) {
@@ -185,7 +187,7 @@ export function Timetable() {
               const showLunch = prev && prev.end <= '13:00' && s.start >= '14:00'
               const showBreak = prev && prev.end <= '11:00' && s.start >= '11:10'
               const sub = subjectByCode(s.code) ?? COURSE_NAMES[s.code]
-              const state = getSlotState(s.start, s.end, day === todayKey, nowMins)
+              const state = getSlotState(s.start, s.end, !sunday && day === todayKey, nowMins)
               const now = state === 'now'
               const done = state === 'done'
               return (

@@ -5,6 +5,14 @@ import { defaultTargetForUser, matchesTargetBranch, requireAuth, setCors } from 
 import { broadcastPushNotification } from './_lib/fcm.js';
 import { notifyDiscordActivity } from './_lib/discord.js';
 
+const VALID_CATEGORIES = ['Academic', 'Exam', 'CR Updates'] as const;
+
+function parseOptionalIsoDate(raw: unknown): { ok: true; value: string | null } | { ok: false } {
+  if (raw === null || raw === undefined || raw === '') return { ok: true, value: null };
+  const d = new Date(String(raw));
+  return Number.isNaN(d.getTime()) ? { ok: false } : { ok: true, value: d.toISOString() };
+}
+
 function formatRelativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diffMs / 60000);
@@ -26,11 +34,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const sql = getSql();
 
   if (req.method === 'GET') {
-    await sql`DELETE FROM notices WHERE auto_delete_after_due = TRUE AND event_at IS NOT NULL AND event_at < NOW()`;
-
     const rows = await sql`
-      SELECT id, title, body, category, target_branch, author_name, author_role, owner_role, event_at, auto_delete_after_due, created_at
+      SELECT id, title, body, category, target_branch, author_id, author_name, author_role, owner_role, event_at, auto_delete_after_due, created_at
       FROM notices
+      WHERE NOT (auto_delete_after_due = TRUE AND event_at IS NOT NULL AND event_at < NOW())
       ORDER BY created_at DESC
       LIMIT 100
     `;
@@ -45,6 +52,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       body: String(r.body),
       category: String(r.category),
       target: String(r.target_branch),
+      authorId: r.author_id ? String(r.author_id) : undefined,
       author: String(r.author_name),
       authorRole: String(r.author_role),
       owner: String(r.owner_role),
@@ -66,9 +74,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const body = (req.body as { title?: string; body?: string; category?: string; target?: string; eventAt?: string | null; autoDeleteAfterDue?: boolean }) || {};
     const title = String(body.title || '').trim();
     const content = String(body.body || '').trim();
-    const category = ['Academic', 'Exam', 'CR Updates'].includes(String(body.category)) ? String(body.category) : 'CR Updates';
-    const target = user.role === 'cr' ? defaultTargetForUser(user) : String(body.target || 'CSE, SEM I').trim();
-    const eventAt = body.eventAt ? new Date(body.eventAt).toISOString() : null;
+    const category = (VALID_CATEGORIES as readonly string[]).includes(String(body.category)) ? String(body.category) : 'CR Updates';
+    const target = user.role === 'cr' ? defaultTargetForUser(user) : String(body.target || defaultTargetForUser(user)).trim();
+    const parsedEvent = parseOptionalIsoDate(body.eventAt);
+    if (!parsedEvent.ok) {
+      return res.status(400).json({ error: 'Invalid eventAt timestamp.' });
+    }
+    const eventAt = parsedEvent.value;
     const autoDeleteAfterDue = Boolean(body.autoDeleteAfterDue && eventAt);
 
     if (!title || !content) {
@@ -89,7 +101,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       VALUES (${`a-${crypto.randomUUID().slice(0, 8)}`}, ${user.rollNumber}, 'NOTICE', ${`${authorRole} notice: ${title}`})
     `;
 
-    // Instant phone push broadcast to all registered devices
     const pushResult = await broadcastPushNotification({
       title: `${authorRole} Notice · ${category}`,
       body: title,
@@ -117,10 +128,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         body: content,
         category,
         target,
+        authorId: user.id,
         author: authorName,
         authorRole,
         owner: user.role,
         eventAt,
+        autoDeleteAfterDue,
         createdAt: new Date().toISOString(),
         time: 'Just now',
       },
@@ -128,25 +141,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (req.method === 'PATCH') {
-    const body = (req.body as { id?: string; title?: string; body?: string; category?: string; target?: string; eventAt?: string | null }) || {};
+    const body = (req.body as { id?: string; title?: string; body?: string; category?: string; target?: string; eventAt?: string | null; autoDeleteAfterDue?: boolean }) || {};
     if (!body.id) return res.status(400).json({ error: 'Notice id is required.' });
 
-    const existing = await sql`SELECT id, author_id, owner_role FROM notices WHERE id = ${body.id}`;
+    const existing = await sql`SELECT id, author_id, owner_role, event_at FROM notices WHERE id = ${body.id}`;
     if (existing.length === 0) return res.status(404).json({ error: 'Notice not found.' });
     if (user.role !== 'admin' && existing[0].author_id !== user.id) {
       return res.status(403).json({ error: 'You can only edit your own notices.' });
     }
 
-    const eventAt = body.eventAt ? new Date(body.eventAt).toISOString() : null;
+    const hasEventAt = 'eventAt' in body;
+    let nextEventAt: string | null = existing[0].event_at ? new Date(existing[0].event_at).toISOString() : null;
+    if (hasEventAt) {
+      const parsedEvent = parseOptionalIsoDate(body.eventAt);
+      if (!parsedEvent.ok) return res.status(400).json({ error: 'Invalid eventAt timestamp.' });
+      nextEventAt = parsedEvent.value;
+    }
+
+    const validCategory = body.category && (VALID_CATEGORIES as readonly string[]).includes(body.category) ? body.category : null;
+    const validTarget = user.role === 'cr' ? defaultTargetForUser(user) : body.target?.trim() || null;
+    const nextAutoDelete =
+      typeof body.autoDeleteAfterDue === 'boolean' ? Boolean(body.autoDeleteAfterDue && nextEventAt) : null;
+
     await sql`
       UPDATE notices
       SET
         title = COALESCE(${body.title?.trim() || null}, title),
         body = COALESCE(${body.body?.trim() || null}, body),
-        category = COALESCE(${body.category || null}, category),
-        target_branch = COALESCE(${body.target || null}, target_branch),
-        event_at = ${eventAt},
-        notified_24h_at = CASE WHEN ${eventAt} IS DISTINCT FROM event_at THEN NULL ELSE notified_24h_at END
+        category = COALESCE(${validCategory}, category),
+        target_branch = COALESCE(${validTarget}, target_branch),
+        event_at = ${nextEventAt},
+        auto_delete_after_due = COALESCE(${nextAutoDelete}, CASE WHEN ${nextEventAt}::timestamptz IS NULL THEN FALSE ELSE auto_delete_after_due END),
+        notified_24h_at = CASE WHEN ${nextEventAt}::timestamptz IS DISTINCT FROM event_at THEN NULL ELSE notified_24h_at END
       WHERE id = ${body.id}
     `;
 

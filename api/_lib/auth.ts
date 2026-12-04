@@ -67,20 +67,41 @@ export function normalizeEmail(email: string): string {
 
 export function isValidInstitutionalEmail(email: string): boolean {
   const clean = normalizeEmail(email);
-  return /^[^\s@]+@iiitt\.ac\.in$/i.test(clean) || clean in OFFICIAL_FACULTY_ROSTER;
+  return /^[a-z0-9._+-]+@iiitt\.ac\.in$/i.test(clean) || clean in OFFICIAL_FACULTY_ROSTER;
 }
 
 export function hashOtp(email: string, code: string): string {
-  return crypto.createHmac('sha256', requireJwtSecret()).update(`${normalizeEmail(email)}:${code.trim()}`).digest('hex');
+  const otpKey =
+    process.env.OTP_SECRET?.trim() ||
+    crypto.createHmac('sha256', requireJwtSecret()).update('iiitt-otp-key-v1').digest();
+  return crypto.createHmac('sha256', otpKey).update(`${normalizeEmail(email)}:${code.trim()}`).digest('hex');
 }
 
-const BRANCH_LABEL_TO_CODE: Record<string, string> = {
-  CSE: '11',
-  ECE: '12',
-  'CSE AI&DS': '13',
-  'AI&DS': '13',
-  VLSI: '14',
-};
+export function timingSafeEqualHex(aHex: string, bHex: string): boolean {
+  if (!aHex || !bHex || aHex.length !== bHex.length) return false;
+  try {
+    const a = Buffer.from(aHex, 'hex');
+    const b = Buffer.from(bHex, 'hex');
+    return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+export function timingSafeEqualText(aText: string, bText: string): boolean {
+  const a = Buffer.from(aText, 'utf8');
+  const b = Buffer.from(bText, 'utf8');
+  return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Ordered from most-specific to least-specific so "CSE AI&DS" never matches "CSE"
+// and "ECE VLSI" never matches "ECE".
+const BRANCH_PATTERNS: Array<{ pattern: RegExp; code: string }> = [
+  { pattern: /\bCSE\s*AI\s*&\s*DS\b|\bCSE\s*\(AI\s*&\s*DS\)|\bAI\s*&\s*DS\b|\bAIDS\b/, code: '13' },
+  { pattern: /\bECE\s*VLSI\b|\bVLSI\b/, code: '14' },
+  { pattern: /\bCSE\b/, code: '11' },
+  { pattern: /\bECE\b/, code: '12' },
+];
 
 const BRANCH_CODE_TO_LABEL: Record<string, string> = {
   '11': 'CSE',
@@ -108,21 +129,19 @@ export function parseTargetBranch(target: string): { allBranches: boolean; branc
     const semester = intake === '26' ? 'I' : intake === '25' ? 'III' : intake === '24' ? 'IV' : undefined;
     return { allBranches: false, branchCode, semester };
   }
-  // Support "CSE, SEM I" / "ECE, SEM IV" / "CSE AI&DS, SEM I"
-  const semMatch = clean.match(/SEM\s+(I|II|III|IV|V|VI|VII|VIII)\b/);
+  // Support "CSE, SEM I" / "ECE, SEM IV" / "CSE AI&DS, SEM I" / "VLSI, SEM I"
+  const semMatch = clean.match(/\bSEM(?:ESTER)?\s+(I|II|III|IV|V|VI|VII|VIII)\b/);
   const semester = semMatch?.[1];
   let branchCode: string | undefined;
-  for (const [label, code] of Object.entries(BRANCH_LABEL_TO_CODE)) {
-    if (clean.includes(label)) {
-      branchCode = code;
+  for (const entry of BRANCH_PATTERNS) {
+    if (entry.pattern.test(clean)) {
+      branchCode = entry.code;
       break;
     }
   }
   if (!branchCode) {
-    if (clean.includes('11')) branchCode = '11';
-    else if (clean.includes('12')) branchCode = '12';
-    else if (clean.includes('13')) branchCode = '13';
-    else if (clean.includes('14')) branchCode = '14';
+    const codeMatch = clean.match(/(?:^|\b)(11|12|13|14)(?:\b|$)/);
+    if (codeMatch) branchCode = codeMatch[1];
   }
   return { allBranches: false, branchCode, semester };
 }
@@ -190,7 +209,7 @@ export async function signSessionToken(user: { id: string; email: string; role: 
 
 export async function verifySessionToken(token: string): Promise<{ sub: string; email: string; role: PortalRole } | null> {
   try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
+    const { payload } = await jwtVerify(token, getJwtSecret(), { algorithms: ['HS256'] });
     if (!payload.sub || !payload.email) return null;
     return {
       sub: String(payload.sub),
@@ -228,10 +247,9 @@ export async function requireAuth(
 
   const sql = getSql();
   const rows = await sql`
-    UPDATE users
-    SET last_seen_at = NOW()
+    SELECT id, email, name, roll_number, role, branch_code, branch_name, semester, section, prefs, last_seen_at
+    FROM users
     WHERE id = ${claims.sub} AND active = TRUE
-    RETURNING id, email, name, roll_number, role, branch_code, branch_name, semester, section, prefs
   `;
 
   if (rows.length === 0) {
@@ -240,6 +258,12 @@ export async function requireAuth(
   }
 
   const row = rows[0];
+  // Throttle last_seen_at writes to at most once every 2 minutes per user
+  const lastSeenMs = row.last_seen_at ? new Date(row.last_seen_at).getTime() : 0;
+  if (!lastSeenMs || Date.now() - lastSeenMs > 2 * 60 * 1000) {
+    await sql`UPDATE users SET last_seen_at = NOW() WHERE id = ${row.id}`;
+  }
+
   const user: AuthUser = {
     id: row.id,
     email: row.email,
@@ -261,12 +285,34 @@ export async function requireAuth(
   return user;
 }
 
+const DEFAULT_ALLOWED_ORIGINS = new Set([
+  'https://iiitt-portal-app.vercel.app',
+  'https://localhost',
+  'http://localhost',
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'capacitor://localhost',
+]);
+
+function isAllowedOrigin(origin: string): boolean {
+  if (DEFAULT_ALLOWED_ORIGINS.has(origin)) return true;
+  if (/^https:\/\/iiitt-portal-app-[a-z0-9-]+\.vercel\.app$/i.test(origin)) return true;
+  const extra = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return extra.includes(origin);
+}
+
 export function setCors(req: VercelRequest, res: VercelResponse): boolean {
-  const origin = req.headers.origin || '*';
-  res.setHeader('Access-Control-Allow-Origin', origin);
+  const origin = req.headers.origin;
+  res.setHeader('Vary', 'Origin');
+  if (origin && isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') {
     res.status(204).end();
     return true;

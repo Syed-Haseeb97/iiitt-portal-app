@@ -104,13 +104,19 @@ function Roster() {
         </Card>
       )}
       {imp && (
-        <ImportSheet onClose={() => setImp(false)} onImport={async (n) => {
+        <ImportSheet onClose={() => setImp(false)} onImport={async () => {
           const validRows = SAMPLE.filter((r) => r[5] === 'ok').map((r) => ({ roll: r[0], name: r[1], email: r[2], branch: r[3], sem: r[4] }))
           try {
-            await apiFetch('/api/admin', { method: 'POST', body: JSON.stringify({ action: 'import_roster', rows: validRows }) })
-          } catch { /* fallback local */ }
-          setStudents((x) => [...validRows.map((r) => ({ roll: r.roll, name: r.name, branch: r.branch, sem: r.sem })), ...x])
-          toast(`${n} students imported`); log('IMPORT', `Student roster, ${n} rows`)
+            const res = await apiFetch<{ ok: boolean; imported: number }>('/api/admin', { method: 'POST', body: JSON.stringify({ action: 'import_roster', rows: validRows }) })
+            setStudents((x) => {
+              const existing = new Set(x.map((s) => s.roll))
+              const fresh = validRows.filter((r) => !existing.has(r.roll)).map((r) => ({ roll: r.roll, name: r.name, branch: r.branch, sem: r.sem }))
+              return [...fresh, ...x]
+            })
+            toast(`${res.imported} students imported`); log('IMPORT', `Student roster, ${res.imported} rows`)
+          } catch (e: unknown) {
+            toast(e instanceof Error ? e.message : 'Roster import failed', 'warn')
+          }
         }} />
       )}
     </div>
@@ -168,8 +174,12 @@ function StaffReg() {
               <Toggle label={`${s.name} active`} on={s.active} onChange={async (v) => {
                 try {
                   await apiFetch('/api/admin', { method: 'POST', body: JSON.stringify({ action: 'toggle_staff', staffId: s.id }) })
-                } catch { /* ignore */ }
-                setStaff((x) => x.map((y) => (y.id === s.id ? { ...y, active: v } : y))); toast(`${s.name} set ${v ? 'active' : 'inactive'}`, v ? 'ok' : 'info'); log('ROLE', `${s.id} set ${v ? 'active' : 'inactive'}`)
+                  setStaff((x) => x.map((y) => (y.id === s.id ? { ...y, active: v } : y)))
+                  toast(`${s.name} set ${v ? 'active' : 'inactive'}`, v ? 'ok' : 'info')
+                  log('ROLE', `${s.id} set ${v ? 'active' : 'inactive'}`)
+                } catch (e: unknown) {
+                  toast(e instanceof Error ? e.message : 'Failed to update staff status', 'warn')
+                }
               }} />
             </div>
           ))}
@@ -179,7 +189,7 @@ function StaffReg() {
         <Sheet onClose={() => setEdit(null)} eyebrow={edit.id} title={edit.name} footer={(close) => <Button variant="ghost" size="lg" className="w-full" onClick={close}>Done</Button>}>
           <div className="space-y-4 pt-1">
             <Field label="Portal role">
-              <Segmented value={staff.find((s) => s.id === edit.id)!.role} onChange={(r) => { setStaff((x) => x.map((y) => (y.id === edit.id ? { ...y, role: r } : y))); toast(`Role updated to ${r}`); log('ROLE', `${edit.id} role → ${r}`) }} options={[{ value: 'Lecturer', label: 'Lecturer' }, { value: 'Admin', label: 'Admin' }]} />
+              <Segmented value={staff.find((s) => s.id === edit.id)?.role ?? edit.role} onChange={(r) => { setStaff((x) => x.map((y) => (y.id === edit.id ? { ...y, role: r } : y))); toast(`Role updated to ${r}`); log('ROLE', `${edit.id} role → ${r}`) }} options={[{ value: 'Lecturer', label: 'Lecturer' }, { value: 'Admin', label: 'Admin' }]} />
             </Field>
             <p className="text-[13px] text-graphite leading-relaxed">Admins can import rosters, approve corrections and view the audit log. Lecturers can create sessions and take attendance.</p>
           </div>
@@ -196,16 +206,18 @@ function Corrections() {
   const [adjust, setAdjust] = useState<Correction | null>(null)
   const pending = corrections.filter((c) => c.state === 'pending')
   const done = corrections.filter((c) => c.state !== 'pending')
-  const resolve = async (c: Correction, state: Correction['state'], note?: string) => {
+  const resolve = async (c: Correction, state: Correction['state'], note?: string, adjustedMark?: 'Present' | 'Absent') => {
     try {
       await apiFetch('/api/admin', {
         method: 'POST',
-        body: JSON.stringify({ action: 'review_correction', correctionId: c.id, decision: state }),
+        body: JSON.stringify({ action: 'review_correction', correctionId: c.id, decision: state, adjustedMark, note }),
       })
-    } catch { /* ignore */ }
-    setCorrections((x) => x.map((y) => (y.id === c.id ? { ...y, state } : y)))
-    log('CORRECTION', `${c.roll}, ${c.code}, ${c.date}, ${state}${note ? ' — ' + note : ''}`)
-    toast(state === 'rejected' ? 'Correction rejected' : `Correction ${state} for ${c.roll}`, state === 'rejected' ? 'info' : 'ok')
+      setCorrections((x) => x.map((y) => (y.id === c.id ? { ...y, state } : y)))
+      log('CORRECTION', `${c.roll}, ${c.code}, ${c.date}, ${state}${note ? ' — ' + note : ''}`)
+      toast(state === 'rejected' ? 'Correction rejected' : `Correction ${state} for ${c.roll}`, state === 'rejected' ? 'info' : 'ok')
+    } catch (e: unknown) {
+      toast(e instanceof Error ? e.message : 'Failed to review correction', 'warn')
+    }
   }
   return (
     <div className="px-5 pb-8 space-y-4">
@@ -244,16 +256,16 @@ function Corrections() {
           ))}
         </Card>
       </>)}
-      {adjust && <AdjustSheet c={adjust} onClose={() => setAdjust(null)} onSave={(note) => resolve(adjust, 'adjusted', note)} />}
+      {adjust && <AdjustSheet c={adjust} onClose={() => setAdjust(null)} onSave={(note, toMark) => resolve(adjust, 'adjusted', note, toMark)} />}
     </div>
   )
 }
 
-function AdjustSheet({ c, onClose, onSave }: { c: Correction; onClose: () => void; onSave: (note: string) => void }) {
+function AdjustSheet({ c, onClose, onSave }: { c: Correction; onClose: () => void; onSave: (note: string, toMark: 'Present' | 'Absent') => void }) {
   const [to, setTo] = useState<'Present' | 'Absent'>(c.to)
   const [note, setNote] = useState('')
   return (
-    <Sheet onClose={onClose} eyebrow={`${c.roll}, ${c.code}, ${c.date}`} title={<>Adjust <span className="italic">record</span></>} footer={(close) => <Button size="lg" className="w-full" disabled={!note.trim()} onClick={() => { onSave(`${c.from}→${to}: ${note.trim()}`); close() }}>Save adjustment</Button>}>
+    <Sheet onClose={onClose} eyebrow={`${c.roll}, ${c.code}, ${c.date}`} title={<>Adjust <span className="italic">record</span></>} footer={(close) => <Button size="lg" className="w-full" disabled={!note.trim()} onClick={() => { onSave(`${c.from}→${to}: ${note.trim()}`, to); close() }}>Save adjustment</Button>}>
       <div className="space-y-5 pt-1">
         <p className="text-[14px] text-graphite">{c.name} is currently marked <span className="font-medium text-ink">{c.from}</span>.</p>
         <Field label="Set status to"><Segmented value={to} onChange={setTo} options={[{ value: 'Present', label: 'Present' }, { value: 'Absent', label: 'Absent' }]} /></Field>

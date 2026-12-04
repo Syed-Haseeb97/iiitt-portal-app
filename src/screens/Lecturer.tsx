@@ -83,18 +83,25 @@ export function LecturerHome() {
   )
 }
 
+function todayISTDateInput(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+}
+
 function CreateSheet({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { setSessions, toast, log } = useApp()
   const [code, setCode] = useState(LECTURER_COURSES[0].code)
-  const [date, setDate] = useState('2026-03-13')
+  const [date, setDate] = useState(() => todayISTDateInput())
   const [slot, setSlot] = useState(SLOT_OPTIONS[0])
   const [room, setRoom] = useState('')
   const [topic, setTopic] = useState('')
+  const [saving, setSaving] = useState(false)
   const [err, setErr] = useState(false)
-  const course = LECTURER_COURSES.find((c) => c.code === code)!
+  const course = LECTURER_COURSES.find((c) => c.code === code) ?? LECTURER_COURSES[0]
   const save = async (close: () => void) => {
+    if (saving) return
     if (!room.trim() || !date) return setErr(true)
     const fmtD = fmtDate(date)
+    setSaving(true)
     try {
       const res = await apiFetch<{ ok: boolean; id: string }>('/api/sessions', {
         method: 'POST',
@@ -115,10 +122,12 @@ function CreateSheet({ onClose, onCreated }: { onClose: () => void; onCreated: (
       onCreated(); close()
     } catch (e: unknown) {
       toast(e instanceof Error ? e.message : 'Failed to create session', 'warn')
+    } finally {
+      setSaving(false)
     }
   }
   return (
-    <Sheet onClose={onClose} eyebrow="Lecturer" title={<>Create <span className="italic">session</span></>} footer={(close) => <Button size="lg" className="w-full" onClick={() => save(close)}>Create session</Button>}>
+    <Sheet onClose={onClose} eyebrow="Lecturer" title={<>Create <span className="italic">session</span></>} footer={(close) => <Button size="lg" className="w-full" disabled={saving} onClick={() => save(close)}>{saving ? 'Creating…' : 'Create session'}</Button>}>
       <div className="space-y-5 pt-1">
         <Field label="Course"><Select value={code} onChange={setCode} options={LECTURER_COURSES.map((c) => c.code)} />
           <p className="mt-2 text-[13px] text-graphite">{course.name}, {course.batch}</p></Field>
@@ -135,11 +144,13 @@ function CreateSheet({ onClose, onCreated }: { onClose: () => void; onCreated: (
 function CancelSheet({ session: s, onClose }: { session: Session; onClose: () => void }) {
   const { setSessions, toast, log } = useApp()
   const [reason, setReason] = useState('')
+  const [saving, setSaving] = useState(false)
   return (
     <Sheet onClose={onClose} eyebrow={`${s.code}, ${s.date}, ${s.time}`} title={<>Cancel this <span className="italic">session?</span></>}
       footer={(close) => (
         <div className="flex flex-col gap-2">
-          <Button variant="danger" size="lg" disabled={!reason.trim()} onClick={async () => {
+          <Button variant="danger" size="lg" disabled={!reason.trim() || saving} onClick={async () => {
+            setSaving(true)
             try {
               await apiFetch('/api/sessions', {
                 method: 'POST',
@@ -150,8 +161,10 @@ function CancelSheet({ session: s, onClose }: { session: Session; onClose: () =>
               close()
             } catch (e: unknown) {
               toast(e instanceof Error ? e.message : 'Cancel failed', 'warn')
+            } finally {
+              setSaving(false)
             }
-          }}>Cancel session</Button>
+          }}>{saving ? 'Cancelling…' : 'Cancel session'}</Button>
           <Button variant="ghost" size="lg" onClick={close}>Keep session</Button>
         </div>
       )}>

@@ -190,6 +190,16 @@ async function runMigrationsAndSeed() {
   await sql`ALTER TABLE deadlines ADD COLUMN IF NOT EXISTS auto_delete_after_due BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`ALTER TABLE deadlines ADD COLUMN IF NOT EXISTS show_in_notices BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`CREATE INDEX IF NOT EXISTS idx_deadlines_due ON deadlines (due_at, notified_24h_at)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_push_tokens_user_id ON push_tokens (user_id)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_users_active_branch_sem ON users (branch_code, UPPER(semester)) WHERE active = TRUE`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_users_last_seen ON users (last_seen_at DESC) WHERE active = TRUE`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_otp_tokens_cleanup ON otp_tokens (created_at, expires_at)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_notices_auto_delete ON notices (event_at) WHERE auto_delete_after_due = TRUE AND event_at IS NOT NULL`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_deadlines_auto_delete ON deadlines (due_at) WHERE auto_delete_after_due = TRUE`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_notices_created_at ON notices (created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions (created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_att_corr_pending ON attendance_corrections (created_at DESC) WHERE state = 'pending'`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_audit_events_created_at ON audit_events (created_at DESC)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS audit_events (
@@ -220,7 +230,7 @@ async function ensureInstitutionalBaseline(sql: ReturnType<typeof getSql>) {
   await sql`
     INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section)
     VALUES ('u-261108', '261108@iiitt.ac.in', 'CR 261108', '261108', 'cr', '11', 'Computer Science & Engineering', 'I', 'Batch 1')
-    ON CONFLICT (email) DO UPDATE SET role = 'cr', semester = 'I', branch_code = '11'
+    ON CONFLICT (email) DO NOTHING
   `;
 
   // Seed 1st-year faculty accounts idempotently
@@ -446,7 +456,7 @@ export async function getTelemetryStats(sql: ReturnType<typeof getSql>) {
     SELECT
       COUNT(*) FILTER (WHERE active = TRUE)::int AS total_members,
       COUNT(*) FILTER (WHERE active = TRUE AND role IN ('student', 'cr'))::int AS total_students,
-      COUNT(*) FILTER (WHERE last_seen_at >= date_trunc('day', NOW()))::int AS dau_count,
+      COUNT(*) FILTER (WHERE last_seen_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'))::int AS dau_count,
       COUNT(*) FILTER (WHERE last_seen_at >= NOW() - INTERVAL '15 minutes')::int AS active_now_count,
       COUNT(*) FILTER (WHERE last_seen_at >= NOW() - INTERVAL '7 days')::int AS active_7d_count
     FROM users

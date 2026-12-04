@@ -1,16 +1,17 @@
 {
   "name": "IIITT Student Portal",
   "short_name": "IIITT Portal",
-  "description": "IIIT Tiruchirappalli academic attendance ledger, timetable, and notice alerts.",
+  "description": "IIIT Tiruchirappalli academic attendance ledger, timetable, deadlines, and notice alerts.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F5F3EE",
-  "theme_color": "#1D6B52",
+  "background_color": "#0A0A0A",
+  "theme_color": "#0A0A0A",
   "icons": [
     {
       "src": "/favicon.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

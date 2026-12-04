@@ -21,6 +21,32 @@ const TABS: Record<string, { id: Tab; label: string; icon: string }[]> = {
   admin: [{ id: 'home', label: 'Admin', icon: 'layers' }, { id: 'notices', label: 'Notices', icon: 'bell' }, { id: 'profile', label: 'Profile', icon: 'user' }],
 }
 
+function OfflineBanner() {
+  const { isOffline, lastSyncedAt, refresh, refreshing } = useApp()
+  if (!isOffline) return null
+  const syncedLabel = lastSyncedAt
+    ? new Date(lastSyncedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+    : null
+  return (
+    <div role="status" className="shrink-0 bg-sunk border-b border-hair px-4 py-2 flex items-center justify-between gap-2 text-[12px] text-graphite">
+      <div className="flex items-center gap-2 min-w-0">
+        <Icon name="wifiOff" size={14} className="text-warn shrink-0" />
+        <span className="truncate">
+          Offline{syncedLabel ? ` · Snapshot from ${syncedLabel}` : ' · Showing cached data'}
+        </span>
+      </div>
+      <button
+        type="button"
+        disabled={refreshing}
+        onClick={() => void refresh()}
+        className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-accent px-2.5 py-1 rounded-full border border-hair active:bg-card"
+      >
+        {refreshing ? 'Syncing…' : 'Retry'}
+      </button>
+    </div>
+  )
+}
+
 function Shell() {
   const { role, tab, setTab, stack, tick } = useApp()
   const tabs = TABS[role === 'cr' ? 'student' : role]
@@ -37,6 +63,7 @@ function Shell() {
 
   return (
     <div className="h-full flex flex-col">
+      <OfflineBanner />
       <main className="flex-1 min-h-0" key={role + tab + (route ? JSON.stringify(route) : '')}>{body}</main>
       {!route && (
         <nav aria-label="Main navigation" className="flex shrink-0 border-t border-hair bg-paper pb-[max(env(safe-area-inset-bottom),8px)]">
@@ -59,7 +86,7 @@ function Shell() {
 function Toasts() {
   const { toasts } = useApp()
   return (
-    <div className="absolute inset-x-0 top-0 z-[60] px-4 pt-3 sm:pt-[52px] flex flex-col gap-2 pointer-events-none">
+    <div role="status" aria-live="polite" className="absolute inset-x-0 top-0 z-[60] px-4 pt-[max(env(safe-area-inset-top),12px)] sm:pt-[52px] flex flex-col gap-2 pointer-events-none">
       {toasts.map((t) => (
         <div key={t.id} className="anim-toast bg-ink text-ink-inv rounded-2xl px-4 min-h-12 py-3 flex items-center gap-3 shadow-lg">
           <span className={cn('w-6 h-6 rounded-full flex items-center justify-center shrink-0', t.tone === 'warn' ? 'bg-warn-bg text-warn' : t.tone === 'info' ? 'bg-card text-ink' : 'bg-safe-bg text-safe')}>
@@ -91,6 +118,7 @@ function Frame() {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
+    let cancelled = false
     let sub: { remove: () => Promise<void> } | null = null
     CapacitorApp.addListener('backButton', () => {
       if (consumeBackHandler()) return
@@ -113,10 +141,12 @@ function Frame() {
       if (goBackTab()) return
       setExitOpen(true)
     }).then((handle) => {
-      sub = handle
+      if (cancelled) void handle.remove()
+      else sub = handle
     })
     return () => {
-      sub?.remove()
+      cancelled = true
+      void sub?.remove()
     }
   }, [phase, setPhase, stack.length, back, goBackTab])
 
@@ -134,7 +164,7 @@ function Frame() {
   }, [])
   return (
     <div className="h-dvh sm:min-h-dvh sm:h-auto bg-outer text-ink font-sans flex flex-col items-center justify-start sm:justify-center sm:py-5">
-      <div className="relative w-full sm:w-[390px] flex-1 sm:flex-none min-h-0 sm:h-[844px] bg-paper overflow-hidden flex flex-col sm:rounded-[48px] sm:border sm:border-hair sm:ring-8 sm:ring-white/[0.06]">
+      <div className="relative w-full sm:w-[390px] flex-1 sm:flex-none min-h-0 sm:h-[844px] bg-paper overflow-hidden flex flex-col pt-[env(safe-area-inset-top)] sm:pt-0 sm:rounded-[48px] sm:border sm:border-hair sm:ring-8 sm:ring-white/[0.06]">
         <StatusBar />
         <div className="flex-1 min-h-0">
           {hydrating ? (

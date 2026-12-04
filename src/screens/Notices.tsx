@@ -11,20 +11,21 @@ function formatEventDate(iso?: string | null) {
   if (!iso) return null
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return null
-  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 }
 
 export function Notices() {
-  const { role, activeMe, notices, publishNotice, editNotice, removeNotice, toast } = useApp()
+  const { role, user, activeMe, notices, publishNotice, editNotice, removeNotice, toast, isOffline } = useApp()
   const loading = useLoading(550, 'notices')
   const [sheetLoading, setSheetLoading] = useState(false)
   const [filter, setFilter] = useState<NoticeFilter>('All')
   const [composer, setComposer] = useState<Notice | 'new' | null>(null)
   const [del, setDel] = useState<Notice | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const open = notices.find((notice) => notice.id === openId)
   const canPost = role !== 'student'
-  const canEdit = (n: Notice) => role === 'admin' || n.owner === role
+  const canEdit = (n: Notice) => role === 'admin' || (n.authorId && user?.id ? n.authorId === user.id : n.owner === role)
   const draftKey = `iiitt_draft_notice_${activeMe.roll}`
   const hasDraft = canPost && Boolean(readDraft<{ title?: string; body?: string }>(draftKey))
   const list = notices.filter((n) => (filter === 'All' ? true : n.category === 'Academic'))
@@ -36,7 +37,7 @@ export function Notices() {
         title="Notices"
         right={
           canPost && (
-            <Button size="sm" onClick={() => setComposer('new')}>
+            <Button size="sm" disabled={isOffline} onClick={() => setComposer('new')}>
               <Icon name="plus" size={16} />{hasDraft ? 'Post · Draft' : 'Post'}
             </Button>
           )
@@ -94,8 +95,8 @@ export function Notices() {
             </div>
             {canEdit(open) && canPost && (
               <div className="flex gap-2">
-                <Button variant="ghost" size="sm" onClick={() => { setOpenId(null); setComposer(open) }}><Icon name="edit" size={15} />Edit</Button>
-                <Button variant="quiet" size="sm" className="!text-risk" onClick={() => { setOpenId(null); setDel(open) }}><Icon name="trash" size={15} />Delete</Button>
+                <Button variant="ghost" size="sm" disabled={isOffline} onClick={() => { setOpenId(null); setComposer(open) }}><Icon name="edit" size={15} />Edit</Button>
+                <Button variant="quiet" size="sm" disabled={isOffline} className="!text-risk" onClick={() => { setOpenId(null); setDel(open) }}><Icon name="trash" size={15} />Delete</Button>
               </div>
             )}
           </div>
@@ -116,6 +117,7 @@ export function Notices() {
               }
             } catch (err: unknown) {
               toast(err instanceof Error ? err.message : 'Failed to save notice', 'warn')
+              throw err
             }
           }}
         />
@@ -124,14 +126,17 @@ export function Notices() {
         <Modal title={<>Delete <span className="italic">notice?</span></>} body={`“${del.title}” will be removed for everyone in ${del.target}. This cannot be undone.`} onClose={() => setDel(null)}>
           {(close) => (
             <>
-              <Button variant="danger" onClick={async () => {
+              <Button variant="danger" disabled={deleting} onClick={async () => {
+                setDeleting(true)
                 try {
                   await removeNotice(del)
+                  close()
                 } catch (err: unknown) {
                   toast(err instanceof Error ? err.message : 'Delete failed', 'warn')
+                } finally {
+                  setDeleting(false)
                 }
-                close()
-              }}>Delete notice</Button>
+              }}>{deleting ? 'Deleting…' : 'Delete notice'}</Button>
               <Button variant="ghost" onClick={close}>Keep it</Button>
             </>
           )}
@@ -170,7 +175,7 @@ function Composer({
   const [target, setTarget] = useState(existing?.target ?? initialDraft?.target ?? TARGETS[0])
   const [body, setBody] = useState(existing?.body ?? initialDraft?.body ?? '')
   const [eventLocal, setEventLocal] = useState(existing ? toLocalDatetimeInput(existing.eventAt) : (initialDraft?.eventLocal ?? ''))
-  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(initialDraft?.autoDeleteAfterDue ?? true)
+  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(existing?.autoDeleteAfterDue ?? initialDraft?.autoDeleteAfterDue ?? true)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState(false)
 
@@ -195,13 +200,24 @@ function Composer({
   }
 
   const submit = async (close: () => void) => {
-    if (!title.trim() || !body.trim() || saving) return setErr(true)
+    if (saving) return
+    if (!title.trim() || !body.trim()) return setErr(true)
+    let eventAt: string | null = null
+    if (eventLocal) {
+      const parsed = new Date(eventLocal)
+      if (Number.isNaN(parsed.getTime())) return setErr(true)
+      eventAt = parsed.toISOString()
+    }
     setSaving(true)
-    const eventAt = eventLocal ? new Date(eventLocal).toISOString() : null
-    await onSave({ title: title.trim(), body: body.trim(), category, target, eventAt, autoDeleteAfterDue: Boolean(eventAt && autoDeleteAfterDue) })
-    if (!existing) clearDraft(draftKey)
-    setSaving(false)
-    close()
+    try {
+      await onSave({ title: title.trim(), body: body.trim(), category, target, eventAt, autoDeleteAfterDue: Boolean(eventAt && autoDeleteAfterDue) })
+      if (!existing) clearDraft(draftKey)
+      close()
+    } catch {
+      // Keep composer open and draft intact on failure
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (

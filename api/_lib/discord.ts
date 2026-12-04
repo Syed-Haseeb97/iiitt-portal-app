@@ -7,21 +7,45 @@ interface DiscordEmbed {
   timestamp?: string;
 }
 
-async function postWebhook(embed: DiscordEmbed) {
+function clamp(text: string | undefined, max: number): string {
+  const s = String(text ?? '').trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+async function postWebhook(embed: DiscordEmbed): Promise<boolean> {
   const url = process.env.DISCORD_WEBHOOK_URL?.trim();
-  if (!url) return;
+  if (!url) return false;
+
+  const safeEmbed: DiscordEmbed = {
+    ...embed,
+    title: clamp(embed.title, 250),
+    description: embed.description ? clamp(embed.description, 2000) : undefined,
+    fields: embed.fields?.slice(0, 25).map((f) => ({
+      name: clamp(f.name, 250) || 'Info',
+      value: clamp(f.value, 1000) || '—',
+      inline: f.inline,
+    })),
+    timestamp: new Date().toISOString(),
+  };
 
   try {
-    await fetch(url, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         username: 'IIITT Portal Telemetry',
-        embeds: [{ ...embed, timestamp: new Date().toISOString() }],
+        embeds: [safeEmbed],
       }),
+      signal: AbortSignal.timeout(3500),
     });
+    if (!res.ok) {
+      console.warn(`[discord-telemetry] Webhook returned HTTP ${res.status}`);
+      return false;
+    }
+    return true;
   } catch (err) {
     console.error('[discord-telemetry] Failed to send webhook:', err);
+    return false;
   }
 }
 
@@ -89,8 +113,8 @@ export async function sendDiscordDailyDigest(params: {
   noticesToday: number;
   sessionsToday: number;
   pendingCorrections: number;
-}) {
-  await postWebhook({
+}): Promise<boolean> {
+  return postWebhook({
     title: `Daily Telemetry Digest — ${params.dayDate}`,
     description: 'Automated 24-hour institutional usage & activity summary.',
     color: 0x1d6b52,

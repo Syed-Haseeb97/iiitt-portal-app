@@ -9,8 +9,8 @@ const config: CapacitorConfig = {
   },
   plugins: {
     LocalNotifications: {
-      smallIcon: 'ic_stat_icon_config_sample',
-      iconColor: '#1D6B52',
+      smallIcon: 'ic_stat_iiitt',
+      iconColor: '#FACC15',
     },
     PushNotifications: {
       presentationOptions: ['badge', 'sound', 'alert'],

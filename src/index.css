@@ -1,4 +1,4 @@
-﻿@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import 'tailwindcss';
 
 @theme {
@@ -99,4 +99,27 @@
 input[type='range'] {
   accent-color: var(--color-accent);
   height: 44px;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-sheet-up,
+  .anim-sheet-down,
+  .anim-fade-in,
+  .anim-fade-out,
+  .anim-pop,
+  .anim-toast,
+  .anim-rise,
+  .skeleton {
+    animation: none !important;
+    transition: none !important;
+  }
 }

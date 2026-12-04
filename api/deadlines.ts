@@ -16,10 +16,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const sql = getSql();
 
   if (req.method === 'GET') {
-    await sql`DELETE FROM deadlines WHERE auto_delete_after_due = TRUE AND due_at < NOW()`;
     const rows = await sql`
-      SELECT id, title, kind, course_code, notes, due_at, target_branch, author_name, author_role, owner_role, auto_delete_after_due, show_in_notices, created_at
+      SELECT id, title, kind, course_code, notes, due_at, target_branch, author_id, author_name, author_role, owner_role, auto_delete_after_due, show_in_notices, created_at
       FROM deadlines
+      WHERE NOT (auto_delete_after_due = TRUE AND due_at < NOW())
       ORDER BY due_at ASC
       LIMIT 100
     `;
@@ -36,6 +36,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       notes: r.notes || '',
       dueAt: new Date(r.due_at).toISOString(),
       target: r.target_branch,
+      authorId: r.author_id ? String(r.author_id) : undefined,
       author: r.author_name,
       authorRole: r.author_role,
       owner: r.owner_role,
@@ -97,6 +98,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       noticeId: id,
       targetBranch: target,
       kind: 'instant',
+      channelId: 'iiitt_deadlines',
     });
 
     const stats = await getTelemetryStats(sql);
@@ -120,11 +122,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         notes,
         dueAt,
         target,
+        authorId: user.id,
         author: authorName,
         authorRole,
         owner: user.role,
         autoDeleteAfterDue,
-        showInNotices: alsoPublishNotice,
+        showInNotices: false,
         createdAt: new Date().toISOString(),
       },
     });
@@ -139,6 +142,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       notes?: string;
       dueAt?: string;
       target?: string;
+      autoDeleteAfterDue?: boolean;
     }) || {};
     if (!body.id) return res.status(400).json({ error: 'Deadline id is required.' });
 
@@ -148,9 +152,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(403).json({ error: 'You can only edit your own deadlines.' });
     }
 
-    const dueAt = body.dueAt ? new Date(body.dueAt).toISOString() : null;
+    let dueAt: string | null = null;
+    if (body.dueAt !== undefined && body.dueAt !== '') {
+      const parsed = new Date(body.dueAt);
+      if (Number.isNaN(parsed.getTime())) {
+        return res.status(400).json({ error: 'Invalid dueAt timestamp.' });
+      }
+      dueAt = parsed.toISOString();
+    }
     const kind = body.kind && (VALID_KINDS as readonly string[]).includes(body.kind) ? body.kind : null;
     const target = user.role === 'cr' ? defaultTargetForUser(user) : body.target?.trim() || null;
+    const autoDelete = typeof body.autoDeleteAfterDue === 'boolean' ? body.autoDeleteAfterDue : null;
 
     await sql`
       UPDATE deadlines
@@ -161,7 +173,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         notes = COALESCE(${typeof body.notes === 'string' ? body.notes.trim() : null}, notes),
         due_at = COALESCE(${dueAt}::timestamptz, due_at),
         target_branch = COALESCE(${target}, target_branch),
-        notified_24h_at = CASE WHEN ${dueAt}::timestamptz IS DISTINCT FROM due_at THEN NULL ELSE notified_24h_at END
+        auto_delete_after_due = COALESCE(${autoDelete}, auto_delete_after_due),
+        notified_24h_at = CASE WHEN ${dueAt}::timestamptz IS NOT NULL AND ${dueAt}::timestamptz IS DISTINCT FROM due_at THEN NULL ELSE notified_24h_at END
       WHERE id = ${body.id}
     `;
 

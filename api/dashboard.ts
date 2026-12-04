@@ -10,13 +10,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!user) return;
 
   const sql = getSql();
-  const targetSem = user.semester === 'I' ? 'I' : 'IV';
+  const targetSem = (user.semester || 'I').toUpperCase();
   const targetBranch = user.branchCode || '11';
 
   let courses = await sql`
     SELECT code, name, branch_code, semester, faculty_name, faculty_email, credits, slot_letter
     FROM course_offerings
-    WHERE branch_code = ${targetBranch} AND semester = ${targetSem}
+    WHERE branch_code = ${targetBranch} AND UPPER(semester) = ${targetSem}
     ORDER BY slot_letter ASC, code ASC
   `;
 
@@ -24,7 +24,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     courses = await sql`
       SELECT code, name, branch_code, semester, faculty_name, faculty_email, credits, slot_letter
       FROM courses
-      WHERE semester = 'IV'
+      WHERE branch_code = ${targetBranch} AND UPPER(semester) = ${targetSem}
+      ORDER BY code ASC
+    `;
+  }
+
+  if (courses.length === 0) {
+    courses = await sql`
+      SELECT code, name, branch_code, semester, faculty_name, faculty_email, credits, slot_letter
+      FROM courses
+      WHERE branch_code = ${targetBranch}
       ORDER BY code ASC
     `;
   }
@@ -41,12 +50,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const countMap = new Map(counts.map((r) => [String(r.course_code), { attended: Number(r.attended), total: Number(r.total) }]));
 
+  // Partitioned window query guarantees up to 12 recent ledger entries per course without cross-course starvation
   const recentRecords = await sql`
     SELECT id, course_code, session_date, time_slot, topic, mark
-    FROM attendance_records
-    WHERE student_roll = ${user.rollNumber}
-    ORDER BY marked_at DESC
-    LIMIT 120
+    FROM (
+      SELECT
+        id, course_code, session_date, time_slot, topic, mark,
+        ROW_NUMBER() OVER (PARTITION BY course_code ORDER BY session_date DESC, marked_at DESC) AS rn
+      FROM attendance_records
+      WHERE student_roll = ${user.rollNumber}
+    ) ranked
+    WHERE rn <= 12
+    ORDER BY course_code ASC, rn ASC
   `;
 
   const subjects = courses.map((c) => {
@@ -65,14 +80,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   for (const r of recentRecords) {
     const code = String(r.course_code);
     if (!ledgerByCourse[code]) ledgerByCourse[code] = [];
-    if (ledgerByCourse[code].length < 12) {
-      ledgerByCourse[code].push({
-        date: String(r.session_date),
-        time: String(r.time_slot),
-        topic: String(r.topic || 'Regular lecture'),
-        status: r.mark === 'present' ? 'Present' : r.mark === 'absent' ? 'Absent' : 'Cancelled',
-      });
-    }
+    ledgerByCourse[code].push({
+      date: String(r.session_date),
+      time: String(r.time_slot),
+      topic: String(r.topic || 'Regular lecture'),
+      status: r.mark === 'present' ? 'Present' : r.mark === 'absent' ? 'Absent' : 'Cancelled',
+    });
   }
 
   return res.status(200).json({ ok: true, subjects, ledgerByCourse });

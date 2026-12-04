@@ -14,7 +14,7 @@ const kindTone: Record<DeadlineKind, 'risk' | 'warn' | 'safe' | 'outline'> = {
 function formatDue(iso: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return 'TBA'
-  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 }
 
 function dueBadge(iso: string) {
@@ -35,14 +35,15 @@ function toLocalDatetimeInput(iso?: string | null): string {
 }
 
 export function Deadlines() {
-  const { role, activeMe, deadlines, publishDeadline, editDeadline, removeDeadline, back, toast } = useApp()
+  const { role, user, activeMe, deadlines, publishDeadline, editDeadline, removeDeadline, back, toast, isOffline } = useApp()
   const [filter, setFilter] = useState<'All' | DeadlineKind>('All')
   const [openId, setOpenId] = useState<string | null>(null)
   const [composer, setComposer] = useState<Deadline | 'new' | null>(null)
   const [del, setDel] = useState<Deadline | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const canPost = role !== 'student'
-  const canEdit = (d: Deadline) => role === 'admin' || d.owner === role
+  const canEdit = (d: Deadline) => role === 'admin' || (d.authorId && user?.id ? d.authorId === user.id : d.owner === role)
   const draftKey = `iiitt_draft_deadline_${activeMe.roll}`
   const hasDraft = canPost && Boolean(readDraft<{ title?: string; notes?: string }>(draftKey))
   const open = deadlines.find((d) => d.id === openId)
@@ -56,7 +57,7 @@ export function Deadlines() {
         back={back}
         right={
           canPost && (
-            <Button size="sm" onClick={() => setComposer('new')}>
+            <Button size="sm" disabled={isOffline} onClick={() => setComposer('new')}>
               <Icon name="plus" size={16} />{hasDraft ? 'Post · Draft' : 'Post'}
             </Button>
           )
@@ -125,10 +126,10 @@ export function Deadlines() {
             </div>
             {canEdit(open) && canPost && (
               <div className="flex gap-2">
-                <Button variant="ghost" size="sm" onClick={() => { setOpenId(null); setComposer(open) }}>
+                <Button variant="ghost" size="sm" disabled={isOffline} onClick={() => { setOpenId(null); setComposer(open) }}>
                   <Icon name="edit" size={15} />Edit
                 </Button>
-                <Button variant="quiet" size="sm" className="!text-risk" onClick={() => { setOpenId(null); setDel(open) }}>
+                <Button variant="quiet" size="sm" disabled={isOffline} className="!text-risk" onClick={() => { setOpenId(null); setDel(open) }}>
                   <Icon name="trash" size={15} />Delete
                 </Button>
               </div>
@@ -148,6 +149,7 @@ export function Deadlines() {
               else await editDeadline({ id: composer.id, ...payload })
             } catch (err: unknown) {
               toast(err instanceof Error ? err.message : 'Failed to save deadline', 'warn')
+              throw err
             }
           }}
         />
@@ -159,16 +161,20 @@ export function Deadlines() {
             <>
               <Button
                 variant="danger"
+                disabled={deleting}
                 onClick={async () => {
+                  setDeleting(true)
                   try {
                     await removeDeadline(del)
+                    close()
                   } catch (err: unknown) {
                     toast(err instanceof Error ? err.message : 'Delete failed', 'warn')
+                  } finally {
+                    setDeleting(false)
                   }
-                  close()
                 }}
               >
-                Delete deadline
+                {deleting ? 'Deleting…' : 'Delete deadline'}
               </Button>
               <Button variant="ghost" onClick={close}>Keep it</Button>
             </>
@@ -217,7 +223,7 @@ function DeadlineComposer({
   const [notes, setNotes] = useState(existing?.notes ?? initialDraft?.notes ?? '')
   const [dueLocal, setDueLocal] = useState(existing ? toLocalDatetimeInput(existing.dueAt) : (initialDraft?.dueLocal ?? ''))
   const [target, setTarget] = useState(existing?.target ?? initialDraft?.target ?? TARGETS[0])
-  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(initialDraft?.autoDeleteAfterDue ?? true)
+  const [autoDeleteAfterDue, setAutoDeleteAfterDue] = useState(existing?.autoDeleteAfterDue ?? initialDraft?.autoDeleteAfterDue ?? true)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState(false)
 
@@ -243,22 +249,28 @@ function DeadlineComposer({
   }
 
   const submit = async (close: () => void) => {
-    if (!title.trim() || !dueLocal || saving) return setErr(true)
+    if (saving) return
+    if (!title.trim() || !dueLocal) return setErr(true)
     const d = new Date(dueLocal)
     if (Number.isNaN(d.getTime())) return setErr(true)
     setSaving(true)
-    await onSave({
-      title: title.trim(),
-      kind,
-      courseCode: courseCode.trim().toUpperCase(),
-      notes: notes.trim(),
-      dueAt: d.toISOString(),
-      autoDeleteAfterDue,
-      ...(role === 'cr' ? {} : { target }),
-    })
-    if (!existing) clearDraft(draftKey)
-    setSaving(false)
-    close()
+    try {
+      await onSave({
+        title: title.trim(),
+        kind,
+        courseCode: courseCode.trim().toUpperCase(),
+        notes: notes.trim(),
+        dueAt: d.toISOString(),
+        autoDeleteAfterDue,
+        ...(role === 'cr' ? {} : { target }),
+      })
+      if (!existing) clearDraft(draftKey)
+      close()
+    } catch {
+      // Preserve draft and keep composer open on error
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (

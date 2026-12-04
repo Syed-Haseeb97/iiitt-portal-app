@@ -1,14 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  AUDIT,
-  CORRECTIONS,
   ME,
-  NOTICES,
-  SESSIONS,
-  STAFF,
-  STUDENTS,
-  SUBJECTS,
-  NOW_LABEL,
   type AuditRow,
   type Correction,
   type Deadline,
@@ -23,9 +15,9 @@ import {
   type TelemetryStats,
   type UserProfile,
 } from './data'
-import { apiFetch, getStoredToken, setStoredToken } from './lib/api'
+import { ApiError, apiFetch, getStoredToken, setStoredToken } from './lib/api'
 import { getLocalAvatar, setLocalAvatar } from './lib/avatar'
-import { initDeviceNotifications, syncNoticeNotifications } from './lib/notifications'
+import { flushPendingPushToken, initDeviceNotifications, syncNoticeNotifications } from './lib/notifications'
 import { APP_VERSION_CODE, type VersionCheckResult } from './lib/version'
 
 export type Phase = 'splash' | 'signin' | 'inbox' | 'app'
@@ -35,7 +27,68 @@ export type Route =
   | { name: 'deadlines' }
   | { name: 'admin'; page: 'roster' | 'staff' | 'corrections' | 'academic' | 'audit' }
 export type Toast = { id: number; msg: string; tone: 'ok' | 'info' | 'warn' }
+
 const AUDIT_ACTOR: Record<Role, string> = { student: '241101', cr: '241120', lecturer: 'FAC-0417', admin: 'ADM-0102' }
+const CACHE_KEY = 'iiitt_portal_cache_v1'
+const READ_NOTICES_KEY = 'iiitt_read_notices_v1'
+const DEFAULT_PREFS = { notices: true, exams: true, attendance: true, cr: true, email: false }
+
+interface PortalCache {
+  user: UserProfile
+  telemetry: TelemetryStats | null
+  subjects: Subject[]
+  ledgerByCourse: Record<string, LedgerRow[]>
+  notices: Notice[]
+  deadlines: Deadline[]
+  sessions: Session[]
+  cachedAt: string
+}
+
+function readCache(): PortalCache | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY)
+    return raw ? (JSON.parse(raw) as PortalCache) : null
+  } catch {
+    return null
+  }
+}
+
+function writeCache(data: PortalCache | null) {
+  try {
+    if (data) localStorage.setItem(CACHE_KEY, JSON.stringify(data))
+    else localStorage.removeItem(CACHE_KEY)
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function readSeenIds(): string[] {
+  try {
+    const raw = localStorage.getItem(READ_NOTICES_KEY)
+    return raw ? (JSON.parse(raw) as string[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeSeenIds(ids: string[]) {
+  try {
+    localStorage.setItem(READ_NOTICES_KEY, JSON.stringify(ids.slice(-300)))
+  } catch {
+    // ignore
+  }
+}
+
+function formatNowIST(): string {
+  return new Date().toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Kolkata',
+  })
+}
 
 function useApp_() {
   const [phase, setPhase] = useState<Phase>('splash')
@@ -51,20 +104,34 @@ function useApp_() {
   const [updateInfo, setUpdateInfo] = useState<VersionCheckResult | null>(null)
   const [updateDismissed, setUpdateDismissed] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [subjects, setSubjects] = useState<Subject[]>(SUBJECTS)
+  const [subjects, setSubjects] = useState<Subject[]>([])
   const [ledgerByCourse, setLedgerByCourse] = useState<Record<string, LedgerRow[]>>({})
-  const [notices, setNotices] = useState<Notice[]>(NOTICES)
+  const [notices, setNotices] = useState<Notice[]>([])
+  const [readNoticeIds, setReadNoticeIds] = useState<string[]>(() => readSeenIds())
   const [deadlines, setDeadlines] = useState<Deadline[]>([])
-  const [sessions, setSessions] = useState<Session[]>(SESSIONS)
-  const [audit, setAudit] = useState<AuditRow[]>(AUDIT)
-  const [corrections, setCorrections] = useState<Correction[]>(CORRECTIONS)
-  const [staff, setStaff] = useState<Staff[]>(STAFF)
-  const [students, setStudents] = useState<Student[]>(STUDENTS)
+  const [sessions, setSessions] = useState<Session[]>([])
+  const [audit, setAudit] = useState<AuditRow[]>([])
+  const [corrections, setCorrections] = useState<Correction[]>([])
+  const [staff, setStaff] = useState<Staff[]>([])
+  const [students, setStudents] = useState<Student[]>([])
   const [sound, setSound] = useState(true)
-  const [prefs, setPrefsState] = useState({ notices: true, exams: true, attendance: true, cr: true, email: false })
+  const [prefs, setPrefsState] = useState(DEFAULT_PREFS)
   const [hydrating, setHydrating] = useState(() => Boolean(getStoredToken()))
+  const [refreshing, setRefreshing] = useState(false)
+  const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false))
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => readCache()?.cachedAt ?? null)
+
   const id = useRef(0)
   const ctx = useRef<AudioContext | null>(null)
+  const prefsRef = useRef(prefs)
+  prefsRef.current = prefs
+  const noticesRef = useRef(notices)
+  noticesRef.current = notices
+  const userRef = useRef(user)
+  userRef.current = user
+  const telemetryRef = useRef(telemetry)
+  telemetryRef.current = telemetry
+  const lastVisibilitySyncRef = useRef(0)
 
   const tick = useCallback((f = 520) => {
     if (!sound) return
@@ -84,47 +151,137 @@ function useApp_() {
   }, [])
 
   const log = useCallback((type: string, target: string, actor?: string) => {
-    setAudit((a) => [{ id: 'a' + Date.now() + Math.random(), actor: actor ?? user?.rollNumber ?? AUDIT_ACTOR[role], type, target, time: NOW_LABEL.replace(/^\w+ /, '').replace(' 2026', '').replace(' ,', ' ,') }, ...a])
-  }, [role, user])
-
-  const refreshPortalData = useCallback(async (activeRole: Role) => {
-    const [dashRes, noticesRes, dlRes, sessRes] = await Promise.allSettled([
-      apiFetch<{ subjects: Subject[]; ledgerByCourse: Record<string, LedgerRow[]> }>('/api/dashboard'),
-      apiFetch<{ notices: Notice[] }>('/api/notices'),
-      apiFetch<{ deadlines: Deadline[] }>('/api/deadlines'),
-      apiFetch<{ sessions: Session[]; students: Student[] }>('/api/sessions'),
+    setAudit((a) => [
+      { id: 'a' + Date.now() + Math.random(), actor: actor ?? userRef.current?.rollNumber ?? AUDIT_ACTOR[role], type, target, time: formatNowIST() },
+      ...a,
     ])
+  }, [role])
 
-    if (dashRes.status === 'fulfilled' && dashRes.value.subjects?.length) {
-      setSubjects(dashRes.value.subjects)
-      setLedgerByCourse(dashRes.value.ledgerByCourse || {})
-    }
-    if (noticesRes.status === 'fulfilled') {
-      setNotices(noticesRes.value.notices)
-      syncNoticeNotifications(noticesRes.value.notices, prefs.notices, (alertMsg) => {
-        toast(alertMsg, 'info')
-      })
-    }
-    if (dlRes.status === 'fulfilled') {
-      setDeadlines(dlRes.value.deadlines || [])
-    }
-    if (sessRes.status === 'fulfilled') {
-      if (sessRes.value.sessions?.length) setSessions(sessRes.value.sessions)
-      if (sessRes.value.students?.length) setStudents(sessRes.value.students)
-    }
+  const markNoticeRead = useCallback((noticeId: string) => {
+    setReadNoticeIds((prev) => {
+      if (prev.includes(noticeId)) return prev
+      const next = [...prev, noticeId].slice(-300)
+      writeSeenIds(next)
+      return next
+    })
+  }, [])
 
-    if (activeRole === 'admin') {
-      try {
-        const adminRes = await apiFetch<{ students: Student[]; staff: Staff[]; corrections: Correction[]; audit: AuditRow[] }>('/api/admin')
-        if (adminRes.students?.length) setStudents(adminRes.students)
-        if (adminRes.staff?.length) setStaff(adminRes.staff)
-        if (adminRes.corrections) setCorrections(adminRes.corrections)
-        if (adminRes.audit) setAudit(adminRes.audit)
-      } catch {
-        // non-fatal
+  const markAllNoticesRead = useCallback(() => {
+    const allIds = noticesRef.current.map((n) => n.id)
+    setReadNoticeIds((prev) => {
+      const merged = [...new Set([...prev, ...allIds])].slice(-300)
+      writeSeenIds(merged)
+      return merged
+    })
+  }, [])
+
+  const unreadNoticesCount = notices.filter((n) => !readNoticeIds.includes(n.id)).length
+
+  const refreshPortalData = useCallback(async (activeRole: Role, explicitUser?: UserProfile | null, explicitTel?: TelemetryStats | null) => {
+    setRefreshing(true)
+    try {
+      const [dashRes, noticesRes, dlRes, sessRes] = await Promise.allSettled([
+        apiFetch<{ subjects: Subject[]; ledgerByCourse: Record<string, LedgerRow[]> }>('/api/dashboard'),
+        apiFetch<{ notices: Notice[] }>('/api/notices'),
+        apiFetch<{ deadlines: Deadline[] }>('/api/deadlines'),
+        apiFetch<{ sessions: Session[]; students: Student[] }>('/api/sessions'),
+      ])
+
+      const anySuccess = [dashRes, noticesRes, dlRes, sessRes].some((r) => r.status === 'fulfilled')
+      if (anySuccess) {
+        setIsOffline(false)
+      }
+
+      let nextSubjects = subjects
+      let nextLedger = ledgerByCourse
+      let nextNotices = noticesRef.current
+      let nextDeadlines = deadlines
+      let nextSessions = sessions
+
+      if (dashRes.status === 'fulfilled') {
+        nextSubjects = dashRes.value.subjects || []
+        nextLedger = dashRes.value.ledgerByCourse || {}
+        setSubjects(nextSubjects)
+        setLedgerByCourse(nextLedger)
+      }
+      if (noticesRes.status === 'fulfilled') {
+        nextNotices = noticesRes.value.notices || []
+        setNotices(nextNotices)
+        syncNoticeNotifications(nextNotices, prefsRef.current.notices, (alertMsg) => {
+          toast(alertMsg, 'info')
+        })
+      }
+      if (dlRes.status === 'fulfilled') {
+        nextDeadlines = dlRes.value.deadlines || []
+        setDeadlines(nextDeadlines)
+      }
+      if (sessRes.status === 'fulfilled') {
+        nextSessions = sessRes.value.sessions || []
+        setSessions(nextSessions)
+        if (sessRes.value.students) setStudents(sessRes.value.students)
+      }
+
+      if (activeRole === 'admin') {
+        try {
+          const adminRes = await apiFetch<{ students: Student[]; staff: Staff[]; corrections: Correction[]; audit: AuditRow[] }>('/api/admin')
+          setStudents(adminRes.students || [])
+          setStaff(adminRes.staff || [])
+          setCorrections(adminRes.corrections || [])
+          setAudit(adminRes.audit || [])
+        } catch {
+          // non-fatal
+        }
+      }
+
+      const targetUser = explicitUser ?? userRef.current
+      if (anySuccess && targetUser) {
+        const syncedIso = new Date().toISOString()
+        setLastSyncedAt(syncedIso)
+        writeCache({
+          user: targetUser,
+          telemetry: explicitTel ?? telemetryRef.current,
+          subjects: nextSubjects,
+          ledgerByCourse: nextLedger,
+          notices: nextNotices,
+          deadlines: nextDeadlines,
+          sessions: nextSessions,
+          cachedAt: syncedIso,
+        })
+      }
+    } finally {
+      setRefreshing(false)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toast])
+
+  // Track browser/device online & offline status and revalidate on reconnect
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOffline(false)
+      void flushPendingPushToken()
+      if (phase === 'app' && getStoredToken()) {
+        void refreshPortalData(role)
       }
     }
-  }, [prefs.notices, toast])
+    const onOffline = () => setIsOffline(true)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && phase === 'app' && getStoredToken() && navigator.onLine) {
+        const now = Date.now()
+        if (now - lastVisibilitySyncRef.current > 15_000) {
+          lastVisibilitySyncRef.current = now
+          void refreshPortalData(role)
+        }
+      }
+    }
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [phase, role, refreshPortalData])
 
   // Check for app updates on boot
   useEffect(() => {
@@ -137,15 +294,34 @@ function useApp_() {
       .catch(() => {})
   }, [])
 
-  // Restore persisted authenticated session on boot
+  // Restore persisted authenticated session on boot (with Stale-While-Revalidate offline support)
   useEffect(() => {
     const token = getStoredToken()
     if (!token) {
       setHydrating(false)
       return
     }
+
+    // Immediately hydrate cached snapshot so offline/spotty-WiFi launches stay usable
+    const cached = readCache()
+    if (cached?.user) {
+      setUser(cached.user)
+      setTelemetry(cached.telemetry)
+      setEmail(cached.user.email)
+      setRoleState(cached.user.role)
+      if (cached.user.prefs) setPrefsState((p) => ({ ...p, ...cached.user.prefs }))
+      setSubjects(cached.subjects || [])
+      setLedgerByCourse(cached.ledgerByCourse || {})
+      setNotices(cached.notices || [])
+      setDeadlines(cached.deadlines || [])
+      setSessions(cached.sessions || [])
+      setLastSyncedAt(cached.cachedAt || null)
+      setPhase('app')
+    }
+
     apiFetch<{ user: UserProfile; telemetry: TelemetryStats }>('/api/me')
       .then(async ({ user: u, telemetry: tel }) => {
+        setIsOffline(false)
         setUser(u)
         setTelemetry(tel)
         setEmail(u.email)
@@ -153,22 +329,32 @@ function useApp_() {
         if (u.prefs) setPrefsState((p) => ({ ...p, ...u.prefs }))
         setPhase('app')
         initDeviceNotifications((t, b) => toast(`${t}: ${b}`, 'info'))
-        await refreshPortalData(u.role)
+        await refreshPortalData(u.role, u, tel)
       })
-      .catch(() => {
-        setStoredToken(null)
+      .catch((err: unknown) => {
+        if (err instanceof ApiError && err.isAuthError) {
+          setStoredToken(null)
+          writeCache(null)
+          setUser(null)
+          setPhase('splash')
+        } else {
+          // Transient network / 5xx error: keep token and cached session alive
+          setIsOffline(true)
+        }
       })
       .finally(() => setHydrating(false))
   }, [refreshPortalData, toast])
 
-  // Live 30s notice polling for instant phone alerts when a CR uploads a notice
+  // Live 30s notice polling (paused when tab hidden or offline)
   useEffect(() => {
     if (phase !== 'app' || !getStoredToken()) return
     const timer = setInterval(async () => {
+      if (document.hidden || (typeof navigator !== 'undefined' && !navigator.onLine)) return
       try {
         const res = await apiFetch<{ notices: Notice[] }>('/api/notices')
+        setIsOffline(false)
         setNotices(res.notices)
-        await syncNoticeNotifications(res.notices, prefs.notices, (alertMsg) => {
+        await syncNoticeNotifications(res.notices, prefsRef.current.notices, (alertMsg) => {
           tick(740)
           toast(alertMsg, 'info')
         })
@@ -177,7 +363,7 @@ function useApp_() {
       }
     }, 30000)
     return () => clearInterval(timer)
-  }, [phase, prefs.notices, tick, toast])
+  }, [phase, tick, toast])
 
   const requestOtp = async (targetEmail: string) => {
     const res = await apiFetch<{ ok: boolean; email: string; message: string }>('/api/auth/request-otp', {
@@ -201,7 +387,8 @@ function useApp_() {
     if (res.user.prefs) setPrefsState((p) => ({ ...p, ...res.user.prefs }))
     setPhase('app')
     initDeviceNotifications((t, b) => toast(`${t}: ${b}`, 'info'))
-    await refreshPortalData(res.user.role)
+    await flushPendingPushToken()
+    await refreshPortalData(res.user.role, res.user, res.telemetry)
     toast(`Signed in as ${res.user.name}`)
     return res.user
   }
@@ -211,8 +398,10 @@ function useApp_() {
       method: 'POST',
       body: JSON.stringify(payload),
     })
-    setNotices((prev) => [res.notice, ...prev])
-    await syncNoticeNotifications([res.notice, ...notices], prefs.notices)
+    const updated = [res.notice, ...noticesRef.current]
+    setNotices(updated)
+    markNoticeRead(res.notice.id)
+    await syncNoticeNotifications(updated, prefsRef.current.notices)
     log('NOTICE', `${res.notice.authorRole} notice: ${res.notice.title}`)
     toast(`Notice published to ${res.notice.target}`)
   }
@@ -272,13 +461,15 @@ function useApp_() {
   }
 
   const setPrefs = (updater: React.SetStateAction<typeof prefs>) => {
-    setPrefsState((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater
-      if (getStoredToken()) {
-        apiFetch('/api/me', { method: 'PATCH', body: JSON.stringify({ prefs: next }) }).catch(() => {})
-      }
-      return next
-    })
+    const prev = prefsRef.current
+    const next = typeof updater === 'function' ? updater(prev) : updater
+    setPrefsState(next)
+    if (getStoredToken()) {
+      apiFetch('/api/me', { method: 'PATCH', body: JSON.stringify({ prefs: next }) }).catch(() => {
+        setPrefsState(prev)
+        toast('Could not save notification preferences', 'warn')
+      })
+    }
   }
 
   const setTab = useCallback((next: Tab) => {
@@ -311,14 +502,27 @@ function useApp_() {
     setTabHistory([])
     setStack([])
     if (getStoredToken() && r === 'admin') {
-      refreshPortalData('admin')
+      void refreshPortalData('admin')
     }
   }
   const go = (r: Route) => setStack((s) => [...s, r])
   const back = () => setStack((s) => s.slice(0, -1))
   const signOut = () => {
     setStoredToken(null)
+    writeCache(null)
     setUser(null)
+    setTelemetry(null)
+    setSubjects([])
+    setLedgerByCourse({})
+    setNotices([])
+    setDeadlines([])
+    setSessions([])
+    setAudit([])
+    setCorrections([])
+    setStaff([])
+    setStudents([])
+    setPrefsState(DEFAULT_PREFS)
+    setLastSyncedAt(null)
     setPhase('splash')
     setStack([])
     setTabState('home')
@@ -334,7 +538,7 @@ function useApp_() {
         roll: user.rollNumber,
         email: user.email,
         branch: user.branchCode === '12' ? 'ECE' : user.branchCode === '13' ? 'CSE AI&DS' : user.branchCode === '14' ? 'VLSI' : user.branchName === 'Academic Office' ? 'Academic Office' : 'CSE',
-        sem: user.semester || 'IV',
+        sem: user.semester || 'I',
         section: user.section || 'Section A',
       }
     : role === 'lecturer'
@@ -349,7 +553,11 @@ function useApp_() {
 
   const updateProfile = async (payload: { name?: string; avatarDataUrl?: string | null }) => {
     if (payload.avatarDataUrl !== undefined) {
-      setLocalAvatar(activeMe.roll, payload.avatarDataUrl)
+      const saved = setLocalAvatar(activeMe.roll, payload.avatarDataUrl)
+      if (!saved && payload.avatarDataUrl) {
+        toast('Photo could not be saved (storage full)', 'warn')
+        return
+      }
       setAvatarUrl(payload.avatarDataUrl)
     }
     if (typeof payload.name === 'string') {
@@ -367,10 +575,20 @@ function useApp_() {
     toast('Profile updated')
   }
 
+  const refresh = useCallback(async () => {
+    if (!getStoredToken()) return
+    await refreshPortalData(role)
+    toast('Synced latest portal data', 'info')
+  }, [refreshPortalData, role, toast])
+
   return {
     phase,
     setPhase,
     hydrating,
+    refreshing,
+    isOffline,
+    lastSyncedAt,
+    refresh,
     email,
     setEmail,
     otpNote,
@@ -395,6 +613,10 @@ function useApp_() {
     ledgerByCourse,
     notices,
     setNotices,
+    readNoticeIds,
+    unreadNoticesCount,
+    markNoticeRead,
+    markAllNoticesRead,
     publishNotice,
     editNotice,
     removeNotice,

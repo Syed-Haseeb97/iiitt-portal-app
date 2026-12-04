@@ -12,15 +12,27 @@ import {
   setCors,
 } from '../_lib/auth.js';
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 async function sendOtpEmail(params: { to: string; code: string; subtitle: string }): Promise<{ delivered: boolean; note: string }> {
+  const safeTo = escapeHtml(params.to);
+  const safeSub = escapeHtml(params.subtitle);
+  const safeCode = escapeHtml(params.code);
   const html = `
     <div style="font-family: Inter, -apple-system, sans-serif; background:#0a0a0a; color:#f5f5f5; padding:32px;">
       <div style="max-width:440px; margin:0 auto; background:#141414; border:1px solid #262626; border-radius:16px; padding:28px;">
         <p style="font-family:monospace; font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#8a8a8a; margin:0 0 8px;">IIIT Tiruchirappalli</p>
         <h1 style="font-size:26px; margin:0 0 12px; font-weight:600;">Institutional Sign-In</h1>
         <p style="font-size:14px; color:#8a8a8a; line-height:1.5;">Use this 6-digit one-time code to sign in to the IIITT Student Portal app. It expires in 15 minutes.</p>
-        <div style="font-family:monospace; font-size:32px; letter-spacing:6px; font-weight:bold; text-align:center; padding:18px; margin:20px 0; background:#1c1c1c; border:1px solid #262626; border-radius:12px; color:#facc15;">${params.code}</div>
-        <p style="font-size:12px; color:#8a8a8a; margin:0;">Requested for ${params.to} (${params.subtitle}).</p>
+        <div style="font-family:monospace; font-size:32px; letter-spacing:6px; font-weight:bold; text-align:center; padding:18px; margin:20px 0; background:#1c1c1c; border:1px solid #262626; border-radius:12px; color:#facc15;">${safeCode}</div>
+        <p style="font-size:12px; color:#8a8a8a; margin:0;">Requested for ${safeTo} (${safeSub}).</p>
       </div>
     </div>
   `;
@@ -103,12 +115,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(403).json({ error: 'This account has been deactivated by administration.' });
     }
 
-    // Any valid @iiitt.ac.in email is allowed and auto-registered on verification
+    // Per-email rate limiting: 60s cooldown + max 5 OTPs per rolling hour
+    const [rate] = await sql`
+      SELECT
+        COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '60 seconds')::int AS recent_1m,
+        COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS recent_1h
+      FROM otp_tokens
+      WHERE email = ${email}
+    `;
+    if (Number(rate?.recent_1m ?? 0) > 0) {
+      return res.status(429).json({ error: 'Please wait 60 seconds before requesting another sign-in code.' });
+    }
+    if (Number(rate?.recent_1h ?? 0) >= 5) {
+      return res.status(429).json({ error: 'Too many sign-in codes requested this hour. Please try again later.' });
+    }
+
+    // Invalidate any prior unused OTPs for this email before issuing a fresh code
+    await sql`UPDATE otp_tokens SET used_at = NOW() WHERE email = ${email} AND used_at IS NULL`;
+
     const faculty = OFFICIAL_FACULTY_ROSTER[email];
     const inferred = inferStudentFromIdentifier(email);
     const subtitle = faculty ? `${faculty.department} · Faculty` : `${inferred.branchName} · Batch ${inferred.batch}`;
 
-    const code = String(crypto.randomInt(100000, 999999));
+    const code = String(crypto.randomInt(100000, 1000000));
     const codeHash = hashOtp(email, code);
     const id = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
@@ -136,7 +165,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (err: unknown) {
     console.error('[auth/request-otp]', err);
-    const msg = err instanceof Error ? err.message : 'Failed to send sign-in code';
-    return res.status(500).json({ error: msg });
+    return res.status(500).json({ error: 'Failed to send sign-in code. Please try again.' });
   }
 }

@@ -141,6 +141,11 @@ export function inferLabBatchFromRoll(rollOrEmail?: string | null): '1' | '2' | 
   return null
 }
 
+export function isISTSunday(): boolean {
+  const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(new Date()).toUpperCase()
+  return wd === 'SUN'
+}
+
 export function getISTTodayKey(): (typeof DAYS)[number] {
   const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(new Date()).toUpperCase()
   if (wd === 'MON' || wd === 'TUE' || wd === 'WED' || wd === 'THU' || wd === 'FRI' || wd === 'SAT') return wd
@@ -152,9 +157,9 @@ export function getISTMinutesNow(): number {
     timeZone: 'Asia/Kolkata',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
   }).formatToParts(new Date())
-  const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? '0')
+  const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? '0') % 24
   const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? '0')
   return hh * 60 + mm
 }
@@ -356,12 +361,14 @@ export type Notice = {
   title: string
   body: string
   category: Category
+  authorId?: string
   author: string
   authorRole: 'Admin' | 'Lecturer' | 'CR'
   owner: Role | null
   time: string
   target: string
   eventAt?: string | null
+  autoDeleteAfterDue?: boolean
   createdAt?: string
 }
 export const CATEGORIES: Category[] = ['Academic', 'Exam', 'CR Updates']
@@ -377,9 +384,11 @@ export type Deadline = {
   notes?: string
   dueAt: string
   target: string
+  authorId?: string
   author: string
   authorRole: 'Admin' | 'Lecturer' | 'CR'
   owner: Role | null
+  autoDeleteAfterDue?: boolean
   showInNotices?: boolean
   createdAt?: string
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../lib/api'
 import { useApp } from '../store'
 import { Button, EmptyState, Eyebrow, Icon, Modal, SearchBar, cn } from '../ui'
@@ -7,12 +7,39 @@ type Mark = 'P' | 'A' | null
 
 export function RollCall({ sessionId }: { sessionId: string }) {
   const { sessions, setSessions, students, back, toast, log, tick } = useApp()
-  const session = sessions.find((s) => s.id === sessionId)!
+  const session = sessions.find((s) => s.id === sessionId)
   const [marks, setMarks] = useState<Record<string, Mark>>({})
   const [q, setQ] = useState('')
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const navTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current !== null) window.clearTimeout(navTimerRef.current)
+    }
+  }, [])
+
+  if (!session) {
+    return (
+      <div className="h-full flex flex-col">
+        <header className="shrink-0 px-5 pt-3">
+          <button onClick={back} className="flex min-h-11 items-center gap-1 text-[13px] font-medium text-accent">
+            <Icon name="left" size={17} /> Sessions
+          </button>
+        </header>
+        <div className="flex-1 flex items-center justify-center">
+          <EmptyState
+            icon="clipboard"
+            title="Session unavailable"
+            body="This session could not be loaded or was removed."
+            action={<Button size="sm" onClick={back}>Back to sessions</Button>}
+          />
+        </div>
+      </div>
+    )
+  }
 
   const p = students.filter((s) => marks[s.roll] === 'P').length
   const a = students.filter((s) => marks[s.roll] === 'A').length
@@ -37,7 +64,7 @@ export function RollCall({ sessionId }: { sessionId: string }) {
       setSessions((x) => x.map((s) => (s.id === sessionId ? { ...s, status: 'completed', present: p, total: students.length } : s)))
       log('ATTENDANCE', `${session.code}, ${session.date}, ${p}/${students.length} present`)
       toast(`Attendance saved for ${session.code}`)
-      setTimeout(back, 900)
+      navTimerRef.current = window.setTimeout(back, 900)
     } catch (e: unknown) {
       setSaving(false)
       toast(e instanceof Error ? e.message : 'Failed to submit attendance', 'warn')

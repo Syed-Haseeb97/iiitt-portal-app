@@ -41,6 +41,11 @@ const P: Record<string, ReactNode> = {
   briefcase: (<><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V4h6v3M3 13h18" /></>),
   file: (<><path d="M6 2.5h8l5 5V21H6z" /><path d="M14 2.5v5h5" /></>),
   list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
+  refresh: (<><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></>),
+  copy: (<><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>),
+  download: (<><path d="M12 4v12M7 11l5 5 5-5M4 18v2h16v-2" /></>),
+  calculator: (<><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8" /></>),
+  wifiOff: (<><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.17-2.69M19 13a10 10 0 0 0-2.55-1.8M12 20h.01" /></>),
 }
 export function Icon({ name, size = 20, className, sw = 1.7 }: { name: keyof typeof P | string; size?: number; className?: string; sw?: number }) {
   return (
@@ -125,7 +130,7 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
   return (
     <div className={cn('flex p-1 gap-1 rounded-full bg-sunk border border-hair', className)}>
       {options.map((o) => (
-        <button key={o.value} onClick={() => onChange(o.value)} className={cn('flex-1 h-9 rounded-full text-[13px] font-medium transition-colors', value === o.value ? 'bg-card text-ink shadow-xs' : 'text-graphite')}>
+        <button key={o.value} onClick={() => onChange(o.value)} aria-pressed={value === o.value} className={cn('flex-1 min-h-11 rounded-full text-[13px] font-medium transition-colors', value === o.value ? 'bg-card text-ink shadow-xs' : 'text-graphite')}>
           {o.label}
         </button>
       ))}
@@ -134,7 +139,7 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
 }
 
 export const Chip = ({ active, children, onClick }: { active?: boolean; children: ReactNode; onClick?: () => void }) => (
-  <button onClick={onClick} className={cn('h-11 px-3.5 rounded-full text-[13px] font-medium whitespace-nowrap border transition-colors', active ? 'bg-ink text-ink-inv border-ink' : 'bg-transparent text-graphite border-hair')}>
+  <button aria-pressed={Boolean(active)} onClick={onClick} className={cn('h-11 px-3.5 rounded-full text-[13px] font-medium whitespace-nowrap border transition-colors', active ? 'bg-ink text-ink-inv border-ink' : 'bg-transparent text-graphite border-hair')}>
     {children}
   </button>
 )
@@ -192,8 +197,13 @@ function useClosing(onClose: () => void) {
 
   useEffect(() => {
     const handler = () => closeRef.current()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeRef.current()
+    }
     backHandlers.push(handler)
+    window.addEventListener('keydown', onKeyDown)
     return () => {
+      window.removeEventListener('keydown', onKeyDown)
       const idx = backHandlers.lastIndexOf(handler)
       if (idx !== -1) backHandlers.splice(idx, 1)
     }
@@ -208,7 +218,7 @@ export function Sheet({ title, eyebrow, onClose, children, footer }: { title: Re
   const titleId = useId()
   if (!root) return null
   return createPortal(
-    <div className="absolute inset-0 pointer-events-auto flex flex-col justify-end">
+    <div className={cn('absolute inset-0 flex flex-col justify-end', closing ? 'pointer-events-none' : 'pointer-events-auto')}>
       <div onClick={close} className={cn('absolute inset-0 bg-black/65', closing ? 'anim-fade-out' : 'anim-fade-in')} />
       <div role="dialog" aria-modal aria-labelledby={titleId} className={cn('relative bg-paper rounded-t-[28px] border border-b-0 border-hair max-h-[96%] flex flex-col', closing ? 'anim-sheet-down' : 'anim-sheet-up')}>
         <div className="pt-2.5 pb-1 flex shrink-0 justify-center"><div className="w-10 h-1 rounded-full bg-hair" /></div>
@@ -219,7 +229,7 @@ export function Sheet({ title, eyebrow, onClose, children, footer }: { title: Re
           </div>
           <button aria-label="Close" onClick={close} className="w-11 h-11 -mr-2 -mt-1 rounded-full flex items-center justify-center active:bg-sunk"><Icon name="x" /></button>
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-6">{run(children, close)}</div>
+        <div className={cn('flex-1 min-h-0 overflow-y-auto no-scrollbar px-5', footer ? 'pb-6' : 'pb-[max(env(safe-area-inset-bottom),24px)]')}>{run(children, close)}</div>
         {footer && <div className="shrink-0 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)] border-t border-hair bg-paper">{run(footer, close)}</div>}
       </div>
     </div>,
@@ -230,13 +240,15 @@ export function Sheet({ title, eyebrow, onClose, children, footer }: { title: Re
 export function Modal({ title, body, onClose, children }: { title: ReactNode; body: ReactNode; onClose: () => void; children: Slot }) {
   const root = useContext(OverlayContext)
   const { closing, close } = useClosing(onClose)
+  const titleId = useId()
+  const bodyId = useId()
   if (!root) return null
   return createPortal(
-    <div className="absolute inset-0 pointer-events-auto flex items-center justify-center p-6">
+    <div className={cn('absolute inset-0 flex items-center justify-center p-6', closing ? 'pointer-events-none' : 'pointer-events-auto')}>
       <div onClick={close} className={cn('absolute inset-0 bg-black/70', closing ? 'anim-fade-out' : 'anim-fade-in')} />
-      <div role="alertdialog" aria-modal className={cn('relative w-full bg-card border border-hair rounded-3xl p-6', closing ? 'anim-fade-out' : 'anim-pop')}>
-        <h2 className="font-serif text-[30px] leading-none tracking-tight">{title}</h2>
-        <p className="mt-3 text-[14px] leading-relaxed text-graphite">{body}</p>
+      <div role="alertdialog" aria-modal aria-labelledby={titleId} aria-describedby={bodyId} className={cn('relative w-full bg-card border border-hair rounded-3xl p-6', closing ? 'anim-fade-out' : 'anim-pop')}>
+        <h2 id={titleId} className="font-serif text-[30px] leading-none tracking-tight">{title}</h2>
+        <p id={bodyId} className="mt-3 text-[14px] leading-relaxed text-graphite">{body}</p>
         <div className="mt-6 flex flex-col gap-2">{run(children, close)}</div>
       </div>
     </div>,
@@ -300,19 +312,13 @@ export function EmptyState({ icon, title, body, action }: { icon: string; title:
   )
 }
 
-export function useLoading(ms = 600, _key?: string) {
-  const [l, setL] = useState(true)
-  useEffect(() => {
-    setL(true)
-    const t = setTimeout(() => setL(false), ms)
-    return () => clearTimeout(t)
-  }, [ms])
-  return l
+export function useLoading(_ms = 0, _key?: string) {
+  return false
 }
 
 export const Bar = ({ pct, tone, marker }: { pct: number; tone: Tone; marker?: number }) => (
-  <div className="relative h-1.5 rounded-full bg-sunk">
-    <div className={cn('h-full rounded-full', toneFill[tone])} style={{ width: `${Math.min(100, pct)}%` }} />
+  <div role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} className="relative h-1.5 rounded-full bg-sunk">
+    <div className={cn('h-full rounded-full transition-all duration-300', toneFill[tone])} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
     {marker !== undefined && <div className="absolute -top-1 -bottom-1 w-[1.5px] bg-ink/80" style={{ left: `${marker}%` }} />}
   </div>
 )
