@@ -18,7 +18,7 @@ export interface AuthUser {
   prefs: Record<string, boolean>;
 }
 
-export const DESIGNATED_CR_ROLLS = ['261108'];
+export const DESIGNATED_CR_ROLLS = ['261108', '261135'];
 
 export interface FacultyRosterEntry {
   email: string;

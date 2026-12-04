@@ -226,10 +226,12 @@ async function runMigrationsAndSeed() {
 }
 
 async function ensureInstitutionalBaseline(sql: ReturnType<typeof getSql>) {
-  // Guarantee designated CR 261108 exists with role='cr'
+  // Guarantee designated CRs 261108 and 261135 exist with role='cr'
   await sql`
     INSERT INTO users (id, email, name, roll_number, role, branch_code, branch_name, semester, section)
-    VALUES ('u-261108', '261108@iiitt.ac.in', 'CR 261108', '261108', 'cr', '11', 'Computer Science & Engineering', 'I', 'Batch 1')
+    VALUES
+      ('u-261108', '261108@iiitt.ac.in', 'CR 261108', '261108', 'cr', '11', 'Computer Science & Engineering', 'I', 'Batch 1'),
+      ('u-261135', '261135@iiitt.ac.in', 'CR 261135', '261135', 'cr', '11', 'Computer Science & Engineering', 'I', 'Batch 2')
     ON CONFLICT (email) DO NOTHING
   `;
 
